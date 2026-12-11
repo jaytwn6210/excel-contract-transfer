@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.2 已具備 Excel 查詢、批次轉填及 Windows 安裝檔。`prototype/contract_transfer_preview.html` 仍是獨立的介面示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.3 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填仍由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -14,9 +14,11 @@ Windows 桌面工具專案。v1.0.2 已具備 Excel 查詢、批次轉填及 Win
 
 ## 介面與發佈
 
-- 桌面主畫面使用多筆輸入、逐筆結果表、目標預覽及明確的寫入按鈕。輸入完成不得自動儲存或送出。
-- 框式互動元件使用共用的 200 ms 主題色邊框與柔和外光暈；支援明暗主題且不改變布局。
-- Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/desktop_app.py` 定義。私人 GitHub 目前採手動下載新版安裝檔，不在程式中保存 GitHub 權杖。
+- 桌面主畫面使用多筆輸入、逐筆結果表、五欄資料預覽及明確的寫入確認。輸入完成不得自動儲存或送出。
+- 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
+- 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。主題、路徑、密碼與案件資料只在本次執行期間留於記憶體。
+- Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。
+- 啟動時檢查 Velopack 更新來源。發布端應提供 `releases.win.json` 與完整／差異套件；目前由 `EXCEL_CONTRACT_UPDATE_SOURCE` 環境變數指定本機或公司共享資料夾。未設定或無法連線時顯示提示並繼續使用目前版本。私人 GitHub 不嵌入權杖。
 
 ## 資料管理與驗收
 
@@ -38,6 +40,6 @@ GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不�
 
 - Windows 電腦需安裝 Microsoft Excel，並能存取來源及目標所在的公司共用資料夾。選取來源與目標 Excel 後輸入來源密碼；來源路徑與密碼僅在本次程式執行期間保留。
 - 每行輸入一筆 Contract No，先按「查詢全部」。結果為「待新增」時，核對五欄資料與目標列，再按「確認批次寫入」。既有相同案件會略過；內容不同、月份缺失、來源缺案或目標唯讀時停止寫入。
-- `desktop/requirements-build.txt` 鎖定建置依賴。執行 `python -m venv .venv`、安裝依賴，準備 .NET 8 SDK 與 `vpk` 1.2.161 後，執行 `build.ps1`。安裝檔與 full package 產於 `Releases/`。
-- 公司 GitHub 儲存庫為私人；更新按鈕只開啟 Release 頁，使用者登入後手動下載。沒有自動下載或背景安裝功能。
+- `desktop/requirements-build.txt` 鎖定建置依賴。準備 Node 24、Python 3.14、.NET 8 SDK 與 `vpk` 1.2.161，執行 `build.ps1`；腳本會先建置 `ui/`，再產生 `Releases/` 中的安裝檔與更新套件。
+- 公司 GitHub 儲存庫為私人；要啟用無登入的自動更新，需在所有用戶可讀的內部資料夾放置 Velopack 發布檔，並在安裝環境設定 `EXCEL_CONTRACT_UPDATE_SOURCE`。目前 v1.0.3 僅在本機建置，尚未發布更新來源。
 - 整合測試使用臨時建立的合成 Excel，測試新增、多列合併、重複略過及來源／目標變更時的保護。來源真實檔案只做唯讀查詢；測試不修改共用目標檔。
