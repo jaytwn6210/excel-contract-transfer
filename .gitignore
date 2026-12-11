@@ -9,3 +9,7 @@
 __pycache__/
 build/
 dist/
+.tools/
+.tmp-test/
+Releases/
+*.spec

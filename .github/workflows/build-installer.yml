@@ -1,0 +1,40 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r desktop/requirements-build.txt
+          dotnet tool install vpk --version 1.2.161 --tool-path .tools/vpk
+      - name: Run logic tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = Join-Path $PWD 'desktop'
+          .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_logic.py -v
+      - name: Build installers
+        shell: pwsh
+        run: .\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExcelContractTransfer-installers
+          path: |
+            Releases/*Setup.exe
+            Releases/*.msi
+            Releases/*full.nupkg
+            Releases/releases.win.json

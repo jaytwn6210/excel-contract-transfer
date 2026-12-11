@@ -1,0 +1,110 @@
+"""Integration test against small synthetic Excel workbooks only."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+import unittest
+import hashlib
+
+import pythoncom
+import win32com.client
+
+from excel_transfer import TransferError, query, write
+
+
+def make_workbooks(folder: Path) -> tuple[str, str]:
+    source_path = str(folder / "synthetic-source.xlsx")
+    target_path = str(folder / "synthetic-target.xlsx")
+    pythoncom.CoInitialize()
+    excel = win32com.client.DispatchEx("Excel.Application")
+    excel.DisplayAlerts = False
+    try:
+        source = excel.Workbooks.Add()
+        sheet = source.Worksheets.Item(1)
+        sheet.Name = "2026-Oct"
+        for column, heading in enumerate(("Contract No", "Client", "Product", "Model", "Service item"), 2):
+            sheet.Cells(1, column).Value = heading
+        for row, service in ((2, "Service A"), (3, "Service B")):
+            for column, value in enumerate(("C0012610001", "Client A", "Product A", "Model A", service), 2):
+                sheet.Cells(row, column).Value = value
+        for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 2):
+            sheet.Cells(4, column).Value = value
+        source.SaveAs(source_path, FileFormat=51)
+        source.Close(False)
+
+        target = excel.Workbooks.Add()
+        sheet = target.Worksheets.Item(1)
+        sheet.Name = "Testing Project List"
+        for column, heading in enumerate(("Project No.", "Client", "Product", "Model", "Service item"), 1):
+            sheet.Cells(1, column).Value = heading
+        sheet.Cells(5, 8).Value = "以下為新進案件，尚未啟動的案子"
+        for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 1):
+            sheet.Cells(6, column).Value = value
+        target.SaveAs(target_path, FileFormat=51, ReadOnlyRecommended=True)
+        target.Close(False)
+    finally:
+        excel.Quit()
+        pythoncom.CoUninitialize()
+    return source_path, target_path
+
+
+class ExcelTransferTest(unittest.TestCase):
+    def test_write_then_repeat_skips_without_duplicate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory))
+            source_hash = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+            codes = "C0012610001\nC0022610002"
+            before = query(source, target, "testpass", codes)
+            self.assertEqual([(item.status, len(item.rows), item.target_row) for item in before.items], [("new", 2, 7), ("same", 1, 6)])
+            self.assertTrue(before.can_write)
+            write(source, target, "testpass", codes, before)
+            after = query(source, target, "testpass", codes)
+            self.assertEqual([item.status for item in after.items], ["same", "same"])
+            self.assertFalse(after.can_write)
+            self.assertEqual(hashlib.sha256(Path(source).read_bytes()).hexdigest(), source_hash)
+            Path(source).unlink()
+
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=True, IgnoreReadOnlyRecommended=True)
+                sheet = book.Worksheets.Item(1)
+                self.assertEqual(sheet.Cells(7, 1).Value2, "C0012610001")
+                self.assertTrue(sheet.Range("A7:A8").MergeCells)
+                self.assertEqual(sheet.Cells(8, 5).Value2, "Service B")
+                self.assertFalse(sheet.Cells(9, 1).Value2)
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+
+    def test_changed_target_blocks_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory))
+            before = query(source, target, "testpass", "C0012610001")
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+                book.Worksheets.Item(1).Cells(7, 1).Value = "C9992610001"
+                book.Save()
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+            with self.assertRaises(TransferError):
+                write(source, target, "testpass", "C0012610001", before)
+            updated = query(source, target, "testpass", "C0012610001")
+            self.assertEqual(updated.items[0].status, "new")
+            self.assertEqual(updated.items[0].target_row, 8)
+
+
+if __name__ == "__main__":
+    unittest.main()

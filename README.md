@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。現階段已完成需求確認與可互動的網頁介面預覽，尚未實作正式 Excel 寫入、安裝程式或自動更新。`prototype/contract_transfer_preview.html` 使用示範資料，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.2 已具備 Excel 查詢、批次轉填及 Windows 安裝檔。`prototype/contract_transfer_preview.html` 仍是獨立的介面示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -16,7 +16,7 @@ Windows 桌面工具專案。現階段已完成需求確認與可互動的網頁
 
 - 桌面主畫面使用多筆輸入、逐筆結果表、目標預覽及明確的寫入按鈕。輸入完成不得自動儲存或送出。
 - 框式互動元件使用共用的 200 ms 主題色邊框與柔和外光暈；支援明暗主題且不改變布局。
-- 套用 `add-python-windows-updates`：Windows 安裝程式、PyInstaller `--onedir`、Velopack 更新流程及發佈前驗證。更新政策、發佈儲存庫與版本尚未決定；不得將任何更新 URL、憑證或版本冒充為已配置。
+- Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/desktop_app.py` 定義。私人 GitHub 目前採手動下載新版安裝檔，不在程式中保存 GitHub 權杖。
 
 ## 資料管理與驗收
 
@@ -32,4 +32,12 @@ Windows 桌面工具專案。現階段已完成需求確認與可互動的網頁
 
 來源與目標實際路徑由使用者在正式程式中設定；專案不保存來源密碼或完整 Excel 檔案。
 
-GitHub 儲存庫僅包含介面原型與開發規範；不包含公司 Excel、真實案件資料或密碼。
+GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不包含公司 Excel、真實案件資料或密碼。
+
+## 桌面版使用與建置
+
+- Windows 電腦需安裝 Microsoft Excel，並能存取來源及目標所在的公司共用資料夾。選取來源與目標 Excel 後輸入來源密碼；來源路徑與密碼僅在本次程式執行期間保留。
+- 每行輸入一筆 Contract No，先按「查詢全部」。結果為「待新增」時，核對五欄資料與目標列，再按「確認批次寫入」。既有相同案件會略過；內容不同、月份缺失、來源缺案或目標唯讀時停止寫入。
+- `desktop/requirements-build.txt` 鎖定建置依賴。執行 `python -m venv .venv`、安裝依賴，準備 .NET 8 SDK 與 `vpk` 1.2.161 後，執行 `build.ps1`。安裝檔與 full package 產於 `Releases/`。
+- 公司 GitHub 儲存庫為私人；更新按鈕只開啟 Release 頁，使用者登入後手動下載。沒有自動下載或背景安裝功能。
+- 整合測試使用臨時建立的合成 Excel，測試新增、多列合併、重複略過及來源／目標變更時的保護。來源真實檔案只做唯讀查詢；測試不修改共用目標檔。
