@@ -177,14 +177,7 @@ def _assign_target_rows(grid: tuple, items: list[Item], marker_row: int, last_ro
     return assigned
 
 
-def _build_plan(source: object, target: object, raw_codes: str) -> Plan:
-    codes, duplicates = parse_codes(raw_codes)
-    if not codes:
-        raise TransferError("請先輸入至少一個 Contract No。")
-    invalid = [code for code in codes if not CODE_RE.fullmatch(code)]
-    if invalid:
-        return Plan(tuple(Item(code, "—", detail="編號格式錯誤") for code in codes), duplicates)
-    records = _source_records(source, codes)
+def _build_plan(records: dict[str, tuple[SourceRow, ...]], target: object, codes: list[str], duplicates: int) -> Plan:
     sheet = target.Worksheets.Item(1)
     marker_row, last_row = _target_structure(sheet)
     grid = sheet.Range(sheet.Cells(2, 1), sheet.Cells(last_row, 5)).Value2
@@ -207,6 +200,60 @@ def _build_plan(source: object, target: object, raw_codes: str) -> Plan:
         else:
             items.append(Item(code, month, rows, "new"))
     return Plan(tuple(_assign_target_rows(grid, items, marker_row, last_row)), duplicates)
+
+
+def _source_records_from_xlsx(path: str, password: str, valid_codes: list[str]) -> dict[str, tuple[SourceRow, ...]]:
+    """Read the requested fields without launching Excel or retaining source bytes."""
+    from io import BytesIO
+    import msoffcrypto
+    from openpyxl import load_workbook
+
+    wanted_by_month: dict[str, set[str]] = {}
+    for code in valid_codes:
+        wanted_by_month.setdefault(month_for(code), set()).add(code)
+    records: dict[str, list[SourceRow]] = {code: [] for code in valid_codes}
+    decrypted = BytesIO()
+    workbook = None
+    try:
+        with open(path, "rb") as source_file:
+            encrypted_file = msoffcrypto.OfficeFile(source_file)
+            if encrypted_file.is_encrypted():
+                try:
+                    encrypted_file.load_key(password=password, verify_password=True)
+                    encrypted_file.decrypt(decrypted)
+                except Exception as exc:
+                    raise TransferError("來源 Excel 密碼不正確，或檔案無法解密。請在程式中修正密碼後重試。") from exc
+                decrypted.seek(0)
+                workbook = load_workbook(decrypted, read_only=True, data_only=True)
+            else:
+                workbook = load_workbook(source_file, read_only=True, data_only=True)
+            for month, wanted in wanted_by_month.items():
+                if month not in workbook.sheetnames:
+                    raise TransferError(f"來源檔找不到月份分頁 {month}。")
+                sheet = workbook[month]
+                row_iter = sheet.iter_rows(values_only=True)
+                headers = next(row_iter, ())
+                columns = {_string(value): index for index, value in enumerate(headers[:30])}
+                if not all(field in columns for field in FIELDS):
+                    raise TransferError(f"來源分頁 {month} 缺少必要欄位。")
+                for values in row_iter:
+                    code = _string(values[columns["Contract No"]] if columns["Contract No"] < len(values) else None).upper()
+                    if code not in wanted:
+                        continue
+                    fields = [
+                        _string(values[columns[field]] if columns[field] < len(values) else None)
+                        for field in FIELDS[1:]
+                    ]
+                    records[code].append(SourceRow(*fields))
+        return {code: tuple(rows) for code, rows in records.items()}
+    except TransferError:
+        raise
+    except Exception as exc:
+        raise TransferError(f"來源 Excel 無法讀取：{exc}") from exc
+    finally:
+        if workbook is not None:
+            workbook.close()
+        decrypted.close()
 
 
 def _excel():
@@ -257,13 +304,21 @@ def _run(source_path: str, target_path: str, password: str, raw_codes: str, expe
     import pythoncom
 
     _validate_paths(source_path, target_path, password)
+    codes, duplicates = parse_codes(raw_codes)
+    if not codes:
+        raise TransferError("請先輸入至少一個 Contract No。")
+    if any(not CODE_RE.fullmatch(code) for code in codes):
+        return Plan(tuple(Item(code, "—", detail="編號格式錯誤") for code in codes), duplicates)
+    records = None if Path(source_path).suffix.lower() == ".xls" else _source_records_from_xlsx(source_path, password, codes)
     pythoncom.CoInitialize()
     excel = source = target = None
     try:
         excel = _excel()
-        source = _open_source(excel, source_path, password)
+        if records is None:  # Legacy .xls retains the Excel reader.
+            source = _open_source(excel, source_path, password)
+            records = _source_records(source, codes)
         target = _open_target(excel, target_path, expected is not None)
-        plan = _build_plan(source, target, raw_codes)
+        plan = _build_plan(records, target, codes, duplicates)
         if expected is not None:
             if plan != expected:
                 raise TransferError("來源或目標資料已變更，請重新查詢後再寫入。")

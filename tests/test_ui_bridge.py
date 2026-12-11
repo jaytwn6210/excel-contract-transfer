@@ -18,6 +18,12 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(set(payload["items"][0]["rows"][0]), {"client", "product", "model", "service_item"})
 
     @patch("ui_bridge.query")
+    def test_file_selection_only_returns_path(self, reader):
+        self.api.window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/source.xlsx"]})()
+        self.assertEqual(self.api.choose_file("source"), "D:/source.xlsx")
+        reader.assert_not_called()
+
+    @patch("ui_bridge.query")
     @patch("ui_bridge.write")
     def test_stale_input_blocks_write_and_preserves_plan(self, writer, reader):
         reader.return_value = self.plan

@@ -30,7 +30,7 @@ def make_workbooks(folder: Path) -> tuple[str, str]:
                 sheet.Cells(row, column).Value = value
         for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 2):
             sheet.Cells(4, column).Value = value
-        source.SaveAs(source_path, FileFormat=51)
+        source.SaveAs(source_path, FileFormat=51, Password="testpass")
         source.Close(False)
 
         target = excel.Workbooks.Add()
@@ -50,6 +50,14 @@ def make_workbooks(folder: Path) -> tuple[str, str]:
 
 
 class ExcelTransferTest(unittest.TestCase):
+    def test_wrong_password_fails_without_excel_prompt_or_target_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory))
+            target_hash = hashlib.sha256(Path(target).read_bytes()).hexdigest()
+            with self.assertRaisesRegex(TransferError, "密碼"):
+                query(source, target, "wrong-password", "C0012610001")
+            self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), target_hash)
+
     def test_write_then_repeat_skips_without_duplicate(self):
         with tempfile.TemporaryDirectory() as directory:
             source, target = make_workbooks(Path(directory))

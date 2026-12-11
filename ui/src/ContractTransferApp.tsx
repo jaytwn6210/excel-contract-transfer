@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowRight, ChevronRight, FileSpreadsheet, FolderOpen, LoaderCircle, Moon, Search, ShieldCheck, Sun } from "lucide-react"
+import { ArrowRight, ChevronRight, Eye, EyeOff, FileSpreadsheet, FolderOpen, LoaderCircle, Moon, Search, ShieldCheck, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,9 +14,10 @@ import { useAutoAdvance } from "@/hooks/use-auto-advance"
 type Row = { client: string; product: string; model: string; service_item: string }
 type Item = { code: string; month: string; status: "new" | "same" | "error"; detail: string; target_row: number | null; rows: Row[] }
 type Plan = { can_write: boolean; duplicates: number; items: Item[] }
+type Feedback = { kind: "success" | "error" | "info"; message: string }
 type Bridge = { choose_file(kind: string): Promise<string | null>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<{ state: string; message?: string }> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.3"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.4"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -29,11 +30,14 @@ export default function ContractTransferApp() {
   const [source, setSource] = useState("")
   const [target, setTarget] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [codes, setCodes] = useState("")
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planKey, setPlanKey] = useState("")
   const [busy, setBusy] = useState(false)
+  const [writing, setWriting] = useState(false)
   const [notice, setNotice] = useState("請選取來源與目標 Excel，輸入密碼和案件編號。")
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [updateState, setUpdateState] = useState("checking")
   const [detail, setDetail] = useState<Item | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -74,27 +78,42 @@ export default function ContractTransferApp() {
   async function choose(kind: "source" | "target") {
     try {
       const value = await window.pywebview?.api.choose_file(kind)
-      if (value) { if (kind === "source") setSource(value); else setTarget(value) }
+      if (value) { if (kind === "source") setSource(value); else setTarget(value); setNotice("已選取檔案；這一步只記錄路徑，不會開啟 Excel。"); setFeedback(null) }
     } catch (error) { setNotice(`選取檔案失敗：${errorText(error)}`) }
   }
   async function search() {
     if (!window.pywebview?.api) { setNotice("目前是介面預覽，請啟動桌面程式操作 Excel。"); return }
-    setBusy(true); setNotice("正在讀取 Excel，請稍候…")
+    setBusy(true); setFeedback(null); setNotice("正在讀取 Excel，請稍候…")
     try {
       const result = await window.pywebview.api.query(source, target, password, codes)
       setPlan(result); setPlanKey(currentKey); setNotice("查詢完成。請核對每筆資料與目標位置。")
-    } catch (error) { setNotice(`Excel 作業失敗：${errorText(error)}`) }
+      if (result.items.length > 0 && result.items.every(item => item.status === "same")) setFeedback({ kind: "info", message: "所選案件已存在且內容相同，無需再次寫入。" })
+      else if (result.items.some(item => item.status === "error")) setFeedback({ kind: "error", message: "案件有錯誤或目標內容不同，整批寫入已停用。請查看逐筆結果。" })
+    } catch (error) { const message = `Excel 查詢失敗：${errorText(error)}`; setNotice(message); setFeedback({ kind: "error", message }) }
     finally { setBusy(false) }
   }
   async function writePlan() {
     setConfirmOpen(false)
     if (!currentPlan || !plan?.can_write || !window.pywebview?.api) { setNotice("請重新查詢後再寫入。"); return }
-    setBusy(true); setNotice("正在寫入目標 Excel，請稍候…")
+    setBusy(true); setWriting(true); setFeedback(null); setNotice("正在寫入目標 Excel，請稍候…")
     try {
       await window.pywebview.api.write(source, target, password, codes)
-      setPlan(null); setPlanKey(""); setNotice("整批寫入完成。請重新查詢以確認目標內容。")
-    } catch (error) { setNotice(`Excel 作業失敗：${errorText(error)}`) }
-    finally { setBusy(false) }
+      setNotice("寫入指令已完成，正在重新查詢目標檔核對…")
+      try {
+        const verified = await window.pywebview.api.query(source, target, password, codes)
+        setPlan(verified); setPlanKey(currentKey)
+        const writtenCodes = new Set(pending.map(item => item.code))
+        const checked = verified.items.filter(item => writtenCodes.has(item.code))
+        const confirmed = checked.length === pending.length && checked.every(item => item.status === "same")
+        const message = confirmed ? `已寫入 ${pending.length} 件案件，重新讀取目標檔確認內容相同。` : "寫入指令已完成，但重新查詢未確認所有案件；請人工核對目標檔。"
+        setNotice(message); setFeedback({ kind: confirmed ? "success" : "error", message })
+      } catch (error) {
+        setPlan(null); setPlanKey("")
+        const message = `寫入指令已完成，但重新查詢失敗：${errorText(error)}。請人工核對目標檔，勿直接重複寫入。`
+        setNotice(message); setFeedback({ kind: "error", message })
+      }
+    } catch (error) { const message = `Excel 寫入失敗：${errorText(error)}`; setNotice(message); setFeedback({ kind: "error", message }) }
+    finally { setBusy(false); setWriting(false) }
   }
 
   return <div className="app-shell">
@@ -105,10 +124,10 @@ export default function ContractTransferApp() {
       <Card className="workspace-card"><CardHeader><CardTitle className="card-title">目前使用設定</CardTitle><p className="card-subtitle">檔案與密碼僅在本次開啟期間使用</p></CardHeader><CardContent className="settings-grid">
         <div className="field"><label htmlFor="source">來源 Excel</label><div className="input-with-action"><Input ref={sourceRef} id="source" value={source} onChange={e => setSource(e.target.value)} {...sourceAdvance} placeholder="選擇每半年更新的來源檔案" disabled={busy} /><Button variant="outline" onClick={() => choose("source")} disabled={busy}><FolderOpen size={16} />選擇檔案</Button></div></div>
         <div className="field"><label htmlFor="target">目標 Excel</label><div className="input-with-action"><Input ref={targetRef} id="target" value={target} onChange={e => setTarget(e.target.value)} {...targetAdvance} placeholder="選擇 Lab Project List.xlsx" disabled={busy} /><Button variant="outline" onClick={() => choose("target")} disabled={busy}><FolderOpen size={16} />選擇檔案</Button></div></div>
-        <div className="field password-field"><label htmlFor="password">來源開啟密碼</label><Input ref={passwordRef} id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} {...passwordAdvance} placeholder="輸入來源檔案密碼" disabled={busy} autoComplete="off" /><span className="field-hint">僅暫存在記憶體中</span></div>
+        <div className="field password-field"><label htmlFor="password">來源開啟密碼</label><div className="password-input-wrap"><Input ref={passwordRef} id="password" type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} {...passwordAdvance} placeholder="輸入來源檔案密碼" disabled={busy} autoComplete="off" /><button type="button" className="password-visibility" aria-label={showPassword ? "隱藏密碼" : "顯示密碼"} aria-pressed={showPassword} title={showPassword ? "隱藏密碼" : "顯示密碼"} onMouseDown={e => e.preventDefault()} onClick={() => setShowPassword(value => !value)} disabled={busy}>{showPassword ? <EyeOff size={18} strokeWidth={1.8} /> : <Eye size={18} strokeWidth={1.8} />}</button></div><span className="field-hint">僅暫存在記憶體中</span></div>
       </CardContent></Card>
       <Card className="workspace-card"><CardContent className="section-content"><Heading step="01" title="輸入多個 Contract No" help="每行一筆；按 Enter 增加一列，也可直接貼上整欄。" /><Textarea ref={codesRef} value={codes} onChange={e => setCodes(e.target.value)} placeholder="例如：C1232612001" className="codes-input" rows={1} disabled={busy} onKeyDown={e => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); document.getElementById("search")?.focus() } }} /><div className="section-footer"><span>查詢只讀取來源，不會自動寫入。</span><Button id="search" className="primary-action" onClick={search} disabled={busy || updateState === "checking"}>{busy ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />}查詢全部<ArrowRight size={15} /></Button></div></CardContent></Card>
-      <Card className="workspace-card"><CardContent className="section-content"><Heading step="02" title="預覽與確認" help="確認案件狀態、五欄資料與預計寫入位置。" /><div className="summary-line">{plan ? <><span>共 <b>{plan.items.length}</b> 件</span><span>待新增 <b>{pending.length}</b> 件 / {pending.reduce((sum, item) => sum + item.rows.length, 0)} 列</span><span>略過 <b>{plan.items.filter(item => item.status === "same").length}</b> 件</span><span>錯誤 <b>{plan.items.filter(item => item.status === "error").length}</b> 件</span>{plan.duplicates > 0 && <span>重複輸入 {plan.duplicates} 件</span>}</> : <span>尚未查詢案件</span>}</div><div className="section-footer right"><span>{plan && !currentPlan ? "輸入已變更，請重新查詢。" : "寫入前會再次確認目標位置。"}</span><Button variant="outline" onClick={() => setPreviewOpen(true)} disabled={!plan?.items.length || busy}>預覽目標位置</Button><Button className="primary-action" onClick={() => setConfirmOpen(true)} disabled={!currentPlan || !plan?.can_write || busy}>確認批次寫入<ChevronRight size={16} /></Button></div></CardContent></Card>
+      <Card className="workspace-card"><CardContent className="section-content"><Heading step="02" title="預覽與確認" help="確認案件狀態、五欄資料與預計寫入位置。" /><div className="summary-line">{plan ? <><span>共 <b>{plan.items.length}</b> 件</span><span>待新增 <b>{pending.length}</b> 件 / {pending.reduce((sum, item) => sum + item.rows.length, 0)} 列</span><span>略過 <b>{plan.items.filter(item => item.status === "same").length}</b> 件</span><span>錯誤 <b>{plan.items.filter(item => item.status === "error").length}</b> 件</span>{plan.duplicates > 0 && <span>重複輸入 {plan.duplicates} 件</span>}</> : <span>尚未查詢案件</span>}</div>{feedback && <div className={`operation-feedback feedback-${feedback.kind}`} role="status">{feedback.message}</div>}<div className="section-footer right"><span>{plan && !currentPlan ? "輸入已變更，請重新查詢。" : plan && !plan.can_write && pending.length === 0 ? "目前沒有待新增案件。" : "寫入前會再次確認目標位置。"}</span><Button variant="outline" onClick={() => setPreviewOpen(true)} disabled={!plan?.items.length || busy}>預覽目標位置</Button><Button className="primary-action" onClick={() => setConfirmOpen(true)} disabled={!currentPlan || !plan?.can_write || busy}>{writing ? <><LoaderCircle className="spin" size={16} />正在寫入與核對…</> : <>確認批次寫入<ChevronRight size={16} /></>}</Button></div></CardContent></Card>
       <Card className="workspace-card results-card"><CardContent className="section-content"><Heading step="03" title="逐筆核對結果" help="點選案件可查看 Contract No、Client、Product、Model、Service item。" /><div className="table-frame"><Table><TableHeader><TableRow><TableHead>Contract No</TableHead><TableHead>來源月份</TableHead><TableHead>來源筆數</TableHead><TableHead>目標狀態</TableHead><TableHead>預計位置</TableHead><TableHead className="text-right">詳情</TableHead></TableRow></TableHeader><TableBody>{plan?.items.length ? plan.items.map((item, index) => <TableRow key={`${item.code}-${index}`} className="result-row" onClick={() => setDetail(item)}><TableCell className="code-cell">{item.code}</TableCell><TableCell>{item.month}</TableCell><TableCell>{item.rows.length || "—"}</TableCell><TableCell><Badge variant={item.status === "error" ? "destructive" : "secondary"} className={`state-badge state-${item.status}`}>{item.status === "new" ? "待新增" : item.status === "same" ? "已存在，略過" : "需人工處理"}</Badge><span className="row-detail">{item.detail}</span></TableCell><TableCell>{item.target_row ? `第 ${item.target_row} 列` : "—"}</TableCell><TableCell className="text-right"><ChevronRight size={16} /></TableCell></TableRow>) : <TableRow><TableCell colSpan={6} className="empty-table"><FileSpreadsheet size={27} /><strong>等待查詢結果</strong><span>輸入案件編號並按「查詢全部」，結果會顯示在這裡。</span></TableCell></TableRow>}</TableBody></Table></div><p className="table-note">已有相同資料會略過；若內容不同，整批寫入會停止並提示人工檢查。</p></CardContent></Card>
       <footer className="page-footer"><span>案件資料批次轉填</span><span>來源唯讀查詢 · 寫入前再次驗證</span></footer>
     </main>

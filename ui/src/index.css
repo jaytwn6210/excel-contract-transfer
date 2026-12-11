@@ -187,6 +187,13 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .input-with-action input { min-width: 0; flex: 1; }
 .input-with-action button { height: 43px; flex: none; padding: 0 13px; }
 .password-field { grid-column: span 1; }
+.password-input-wrap { position: relative; }
+.password-input-wrap input { width: 100%; padding-right: 46px; }
+.password-visibility { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); opacity: 1; }
+.password-visibility:hover:not(:disabled) { color: var(--foreground); background: var(--muted); border-color: var(--border); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 8%, transparent); }
+.password-visibility:focus-visible { outline: 0; color: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.password-visibility:active:not(:disabled) { transform: translateY(calc(-50% + 1px)); }
+.password-visibility:disabled { opacity: .5; }
 .field-hint { color: var(--muted-foreground); font-size: 12px; }
 .section-content { padding: 24px !important; }
 .section-heading { display: flex; align-items: start; gap: 14px; margin-bottom: 18px; }
@@ -201,6 +208,12 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .summary-line { display: flex; flex-wrap: wrap; gap: 9px; }
 .summary-line span { color: var(--muted-foreground); background: var(--muted); border-radius: 8px; padding: 9px 12px; font-size: 12px; }
 .summary-line b { color: var(--foreground); }
+.operation-feedback { margin-top: 14px; padding: 11px 13px; border: 1px solid; border-radius: 9px; font-size: 12px; line-height: 1.5; }
+.feedback-info { color: var(--secondary-foreground); background: var(--secondary); border-color: var(--border); }
+.feedback-success { color: #116039; background: #e4f7eb; border-color: #b8e6cc; }
+.feedback-error { color: #a83a3a; background: #fff0f0; border-color: #f2caca; }
+.dark .feedback-success { color: #a5e2bd; background: #204533; border-color: #3c7555; }
+.dark .feedback-error { color: #ffc0c0; background: #512b31; border-color: #86515a; }
 .table-frame { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
 .table-frame [data-slot="table-header"] { background: var(--muted); }
 .table-frame [data-slot="table-head"] { color: var(--muted-foreground); font-size: 12px; font-weight: 650; }
