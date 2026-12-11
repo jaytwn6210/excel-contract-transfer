@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900">
+  <defs>
+    <style>
+      text { font-family:"Microsoft JhengHei","Noto Sans CJK TC",Arial,sans-serif; fill:#183650; }
+      .title { font-size:27px; font-weight:700; } .section { font-size:20px; font-weight:700; }
+      .label { font-size:15px; font-weight:700; } .body { font-size:16px; }
+      .small { font-size:14px; } .muted { fill:#677e90; } .white { fill:#fff; }
+    </style>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="9" flood-color="#1c3650" flood-opacity="0.11"/></filter>
+  </defs>
+  <rect width="1280" height="900" fill="#eef3f7"/>
+  <rect width="1280" height="72" fill="#183650"/>
+  <text x="32" y="46" class="title white">案件資料批次轉填</text>
+  <text x="1060" y="44" class="small white">目標檔設定　⚙</text>
+
+  <rect x="24" y="94" width="1232" height="106" rx="12" fill="#fff" filter="url(#shadow)"/>
+  <text x="44" y="126" class="section">目前使用設定</text>
+  <circle cx="54" cy="164" r="6" fill="#29a86b"/>
+  <text x="69" y="169" class="body">來源檔已選取：來源案件總表（示範）.xlsx</text>
+  <rect x="531" y="142" width="118" height="39" rx="7" fill="#e8f1f8"/>
+  <text x="550" y="167" class="small">更換來源檔</text>
+  <circle cx="702" cy="164" r="6" fill="#29a86b"/>
+  <text x="718" y="169" class="body">密碼已設定</text>
+  <rect x="857" y="142" width="105" height="39" rx="7" fill="#e8f1f8"/>
+  <text x="878" y="167" class="small">修改密碼</text>
+  <text x="1000" y="169" class="small muted">本次開啟期間常駐</text>
+
+  <rect x="24" y="222" width="1232" height="290" rx="12" fill="#fff" filter="url(#shadow)"/>
+  <text x="44" y="256" class="section">1　輸入多個 Contract No</text>
+  <text x="44" y="286" class="small muted">輸入後逐行展開，亦可從 Excel 複製整欄貼上；系統自動去除重複編號。</text>
+  <rect x="44" y="305" width="775" height="153" rx="8" fill="#fbfdff" stroke="#5e9dca" stroke-width="2"/>
+  <text x="62" y="343" font-size="19" font-weight="700">C0012610001</text>
+  <text x="62" y="379" font-size="19" font-weight="700">C0022612002</text>
+  <text x="62" y="415" class="small muted">下一個編號…</text>
+  <rect x="844" y="305" width="386" height="153" rx="8" fill="#f4f8fb"/>
+  <text x="862" y="339" class="label">輸入檢查</text>
+  <text x="862" y="371" class="body">有效編號：2</text>
+  <text x="862" y="402" class="body">重複輸入：0　　格式錯誤：0</text>
+  <text x="862" y="434" class="small muted">可跨月份，按編號自動選擇來源分頁。</text>
+  <rect x="44" y="465" width="166" height="40" rx="7" fill="#2478ad"/>
+  <text x="82" y="491" class="body white">查詢全部</text>
+  <text x="232" y="491" class="small muted">查詢只讀取來源資料，不寫入目標檔。</text>
+
+  <g transform="translate(0,-247)">
+  <rect x="24" y="769" width="1232" height="108" rx="12" fill="#fff" filter="url(#shadow)"/>
+  <text x="44" y="805" class="section">2　批次預覽與確認</text>
+  <text x="44" y="844" class="body">共 2 件　・　待新增 1 件 / 1 列　・　已存在略過 1 件</text>
+  <rect x="858" y="801" width="171" height="50" rx="8" fill="#fff" stroke="#2478ad" stroke-width="2"/>
+  <text x="889" y="833" class="body" fill="#2478ad">預覽目標</text>
+  <rect x="1044" y="801" width="188" height="50" rx="8" fill="#2478ad"/>
+  <text x="1072" y="833" class="body white">確認批次寫入</text>
+  </g>
+
+  <g transform="translate(0,130)">
+  <rect x="24" y="522" width="1232" height="225" rx="12" fill="#fff" filter="url(#shadow)"/>
+  <text x="44" y="555" class="section">3　逐筆核對結果</text>
+  <rect x="44" y="573" width="1192" height="42" rx="5" fill="#e8f1f8"/>
+  <text x="60" y="600" class="label">Contract No</text>
+  <text x="297" y="600" class="label">來源月份</text>
+  <text x="490" y="600" class="label">來源筆數</text>
+  <text x="672" y="600" class="label">目標狀態</text>
+  <text x="920" y="600" class="label">預計動作</text>
+  <text x="60" y="645" class="body">C0012610001</text>
+  <text x="297" y="645" class="body">2026-Oct</text>
+  <text x="512" y="645" class="body">1</text>
+  <text x="672" y="645" class="body">尚未存在</text>
+  <text x="920" y="645" class="body" fill="#168353">新增至第 17 列</text>
+  <line x1="44" x2="1236" y1="664" y2="664" stroke="#dce7ef"/>
+  <text x="60" y="697" class="body">C0022612002</text>
+  <text x="297" y="697" class="body">2026-Dec</text>
+  <text x="512" y="697" class="body">7</text>
+  <text x="672" y="697" class="body">已存在且內容相同</text>
+  <text x="920" y="697" class="body muted">略過，不重複新增</text>
+  <text x="44" y="730" class="small muted">點選單號可展開 Client、Product、Model、Service item 的完整內容。</text>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.pdf
+.env
+.env.*
+.venv/
+__pycache__/
+build/
+dist/
