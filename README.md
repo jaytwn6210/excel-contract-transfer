@@ -1,10 +1,10 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.8 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.9 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
-1. 使用者選取一份半年度來源 Excel，輸入其開啟密碼。選取檔案只記錄路徑，不會啟動 Excel。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並以唯讀串流擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源檔與密碼在程式開啟期間保留於記憶體，除非使用者手動更換；關閉後清除，不將密碼寫入專案或設定檔。
+1. 使用者先選來源資料夾，再從程式內列出的 Excel 檔名選取半年度來源檔，輸入其開啟密碼。選取時只列出檔名並記錄路徑，不會預覽、開啟或讀取 Excel 內容；按「查詢全部」後才唯讀讀取來源。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源檔與密碼在程式開啟期間保留於記憶體，除非使用者手動更換；關閉後清除，不將密碼寫入專案或設定檔。
 2. 使用者可逐行輸入或貼上多個 Contract No。同一批只使用一份來源檔，不跨半年度檔案。
 3. 編號格式為 `C` + 3 位客戶代號 + 2 位年份 + 2 位月份 + 3 位案件序號，例如 `C0012610001` 對應 2026 年 10 月。依年月選擇來源工作表，例如 `2026-Oct`。
 4. 找出該 Contract No 的所有來源列，擷取 `Contract No`、`Client`、`Product`、`Model`、`Service item`。來源可能一案多列，各服務項目保留原順序。

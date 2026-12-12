@@ -3,6 +3,8 @@
 import unittest
 import threading
 import time
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from excel_transfer import Item, Plan, SourceRow
@@ -32,9 +34,22 @@ class BridgeTest(unittest.TestCase):
 
     @patch("ui_bridge.query")
     def test_file_selection_only_returns_path(self, reader):
-        self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/source.xlsx"]})()
-        self.assertEqual(self.api.choose_file("source"), "D:/source.xlsx")
+        self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/target.xlsx"]})()
+        self.assertEqual(self.api.choose_file("target"), "D:/target.xlsx")
         reader.assert_not_called()
+
+    @patch("ui_bridge.query")
+    def test_source_selection_lists_names_without_opening_workbook(self, reader):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for name in ("source.xlsx", "other.xlsm", "~$locked.xlsx", "notes.txt"):
+                (folder / name).write_bytes(b"placeholder")
+            self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: [directory]})()
+            with patch("builtins.open", side_effect=AssertionError("workbook opened during selection")):
+                result = self.api.choose_source_folder()
+            self.assertEqual([item["name"] for item in result["files"]], ["other.xlsm", "source.xlsx"])
+            self.assertEqual(result["files"][1]["path"], str(folder / "source.xlsx"))
+            reader.assert_not_called()
 
     @patch("ui_bridge.query")
     @patch("ui_bridge.write")

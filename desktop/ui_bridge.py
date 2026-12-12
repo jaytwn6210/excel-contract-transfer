@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 import webview
 
 from excel_transfer import Plan, query, write
@@ -83,13 +84,29 @@ class DesktopApi:
             return self._update_status.copy()
 
     def choose_file(self, kind: str) -> str | None:
-        if kind not in {"source", "target"} or self._window is None:
+        if kind != "target" or self._window is None:
             raise ValueError("不支援的檔案類型")
         result = self._window.create_file_dialog(
             webview.OPEN_DIALOG,
             file_types=("Excel files (*.xlsx;*.xlsm;*.xls)",),
         )
         return str(result[0]) if result else None
+
+    def choose_source_folder(self) -> dict[str, str | list[dict[str, str]]] | None:
+        """List source filenames without opening or previewing any workbook."""
+        if self._window is None:
+            raise RuntimeError("檔案選擇視窗尚未準備好")
+        result = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        if not result:
+            return None
+        folder = Path(result[0])
+        files = sorted(
+            ({"name": item.name, "path": str(item)} for item in folder.iterdir()
+             if item.is_file() and item.suffix.lower() in {".xlsx", ".xlsm", ".xls"}
+             and not item.name.startswith("~$")),
+            key=lambda item: item["name"].casefold(),
+        )
+        return {"folder": str(folder), "files": files}
 
     def query(self, source: str, target: str, password: str, codes: str) -> dict:
         if not self._lock.acquire(blocking=False):
