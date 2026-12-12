@@ -13,6 +13,7 @@ TARGET_FIELDS = ("Project No.", "Client", "Product", "Model", "Service item")
 MARKER = "以下為新進案件，尚未啟動的案子"
 XL_UP = -4162
 XL_PASTE_FORMATS = -4122
+XL_READ_WRITE = 2
 
 
 class TransferError(Exception):
@@ -284,8 +285,17 @@ def _open_target(excel: object, path: str, writable: bool):
     except Exception as exc:
         raise TransferError("目標檔無法開啟。請檢查路徑及共用檔案狀態。") from exc
     if writable and book.ReadOnly:
-        book.Close(False)
-        raise TransferError("目標檔目前是唯讀狀態；請待其他使用者釋放後重試。")
+        # Some workbooks still open read-only despite IgnoreReadOnlyRecommended.
+        # ChangeFileAccess is Excel's programmatic equivalent of selecting No
+        # on the read-only recommendation. It must not save the workbook.
+        try:
+            book.ChangeFileAccess(XL_READ_WRITE)
+        except Exception as exc:
+            book.Close(False)
+            raise TransferError("目標檔無法切換為可寫狀態；請確認沒有其他使用者正在編輯，並檢查共用檔案權限。") from exc
+        if book.ReadOnly:
+            book.Close(False)
+            raise TransferError("目標檔仍是唯讀狀態；請確認沒有其他使用者正在編輯，並檢查共用檔案權限。")
     return book
 
 

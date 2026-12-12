@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.9 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.10 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -10,7 +10,7 @@ Windows 桌面工具專案。v1.0.9 使用 Shadcn UI / React、Lucide Icons 與 
 4. 找出該 Contract No 的所有來源列，擷取 `Contract No`、`Client`、`Product`、`Model`、`Service item`。來源可能一案多列，各服務項目保留原順序。
 5. 目標是 `Lab Project List.xlsx` 的第一個工作表 `Testing Project List`。來源 `Contract No` 對應目標 A 欄 `Project No.`；其餘四欄對應同名欄位 B–E。新增資料放在「以下為新進案件，尚未啟動的案子」標記下方第一個完整空白列。多列案件沿用目標既有版面，Project No. 僅顯示於該案件的第一列。
 6. 查詢後逐筆顯示來源月份、筆數、目標狀態與預計動作。完全相同的既有案件略過，不重複新增。若編號格式錯誤、月份分頁或案件不存在，停止整批寫入。
-7. 使用者預覽後才按「確認批次寫入」。開啟目標檔時略過「建議唯讀」提示，但必須確認實際取得可寫狀態。批次驗證全部成功後才儲存；失敗時保留原有效資料。寫入成功後重新唯讀查詢目標檔，確認新增案件已存在且內容相同；原本已存在的相同案件明確顯示「無需再次寫入」。
+7. 使用者預覽後才按「確認批次寫入」。開啟目標檔時略過「建議唯讀」提示；若 Excel 仍回報唯讀，會以 `ChangeFileAccess` 切換為可寫並再次確認，無法取得可寫狀態時停止。批次驗證全部成功後才儲存；失敗時保留原有效資料。寫入成功後重新唯讀查詢目標檔，確認新增案件已存在且內容相同；原本已存在的相同案件明確顯示「無需再次寫入」。
 
 ## 介面與發佈
 

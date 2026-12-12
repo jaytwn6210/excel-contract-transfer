@@ -6,11 +6,12 @@ import tempfile
 from pathlib import Path
 import unittest
 import hashlib
+from unittest.mock import MagicMock
 
 import pythoncom
 import win32com.client
 
-from excel_transfer import TransferError, query, write
+from excel_transfer import TransferError, _open_target, query, write
 
 
 def make_workbooks(folder: Path) -> tuple[str, str]:
@@ -50,6 +51,25 @@ def make_workbooks(folder: Path) -> tuple[str, str]:
 
 
 class ExcelTransferTest(unittest.TestCase):
+    def test_read_only_recommendation_switches_to_writable(self):
+        book = MagicMock()
+        book.ReadOnly = True
+        book.ChangeFileAccess.side_effect = lambda _mode: setattr(book, "ReadOnly", False)
+        excel = MagicMock()
+        excel.Workbooks.Open.return_value = book
+        self.assertIs(_open_target(excel, "target.xlsx", True), book)
+        book.ChangeFileAccess.assert_called_once_with(2)
+        book.Close.assert_not_called()
+
+    def test_unavailable_write_access_still_blocks_transfer(self):
+        book = MagicMock()
+        book.ReadOnly = True
+        excel = MagicMock()
+        excel.Workbooks.Open.return_value = book
+        with self.assertRaisesRegex(TransferError, "仍是唯讀"):
+            _open_target(excel, "target.xlsx", True)
+        book.Close.assert_called_once_with(False)
+
     def test_wrong_password_fails_without_excel_prompt_or_target_change(self):
         with tempfile.TemporaryDirectory() as directory:
             source, target = make_workbooks(Path(directory))
