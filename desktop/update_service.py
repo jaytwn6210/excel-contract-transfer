@@ -1,30 +1,46 @@
-"""Startup update check for an explicitly configured Velopack feed."""
+"""Check the public GitHub release feed when the installed app starts."""
 
 from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
+from typing import Callable
 
 
-def check_and_apply(version: str) -> dict[str, str]:
+GITHUB_REPO_URL = "https://github.com/jaytwn6210/excel-contract-transfer"
+
+
+def check_and_apply(
+    version: str, on_status: Callable[[str, int | None], None] | None = None
+) -> dict[str, str]:
     if not getattr(sys, "frozen", False):
         return {"state": "development", "version": version}
-    source = os.environ.get("EXCEL_CONTRACT_UPDATE_SOURCE", "").strip()
-    if not source:
-        return {"state": "warning", "version": version, "message": "尚未設定更新來源；目前版本可繼續使用。"}
     try:
         import velopack
 
-        if not Path(source).is_dir():
-            raise FileNotFoundError("無法連線至更新資料夾")
+        source = os.environ.get("EXCEL_CONTRACT_UPDATE_SOURCE", "").strip()
+        if source:
+            if not Path(source).is_dir():
+                raise FileNotFoundError("無法連線至更新資料夾")
+        else:
+            source = velopack.GithubSource(GITHUB_REPO_URL, prerelease=False)
         manager = velopack.UpdateManager(source)
         if manager.get_current_version() is None:
             return {"state": "development", "version": version}
+        if on_status:
+            on_status("checking", None)
         update = manager.check_for_updates()
         if update is None:
             return {"state": "current", "version": version}
-        manager.download_updates(update)
+        if on_status:
+            on_status("downloading", 0)
+        manager.download_updates(
+            update,
+            progress_callback=(lambda percent: on_status("downloading", percent)) if on_status else None,
+        )
+        if on_status:
+            on_status("installing", 100)
         manager.apply_updates_and_restart(update)
         return {"state": "restarting", "version": version}
     except Exception as exc:

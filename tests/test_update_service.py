@@ -1,44 +1,75 @@
-"""Startup update behavior without contacting the company network."""
+"""Startup update behavior without contacting GitHub or the company network."""
 
 import os
 import unittest
 from unittest.mock import MagicMock, patch
 
-from update_service import check_and_apply
+from update_service import GITHUB_REPO_URL, check_and_apply
 
 
 class UpdateServiceTest(unittest.TestCase):
     @patch("update_service.sys.frozen", True, create=True)
     @patch.dict(os.environ, {}, clear=True)
-    def test_missing_feed_keeps_current_version(self):
-        result = check_and_apply("1.0.3")
-        self.assertEqual(result["state"], "warning")
-        self.assertEqual(result["version"], "1.0.3")
+    @patch("velopack.GithubSource")
+    @patch("velopack.UpdateManager")
+    def test_public_github_feed_and_current_version(self, manager_type, source_type):
+        manager_type.return_value.get_current_version.return_value = "1.0.5"
+        manager_type.return_value.check_for_updates.return_value = None
+        result = check_and_apply("1.0.5")
+        self.assertEqual(result["state"], "current")
+        source_type.assert_called_once_with(GITHUB_REPO_URL, prerelease=False)
+        manager_type.assert_called_once_with(source_type.return_value)
 
     @patch("update_service.sys.frozen", True, create=True)
-    @patch.dict(os.environ, {"EXCEL_CONTRACT_UPDATE_SOURCE": "D:\\feed"})
-    @patch("update_service.Path.is_dir", return_value=True)
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("velopack.GithubSource")
     @patch("velopack.UpdateManager")
-    def test_available_update_downloads_and_restarts(self, manager_type, _is_dir):
+    def test_available_update_downloads_and_restarts(self, manager_type, _source_type):
         manager = manager_type.return_value
-        manager.get_current_version.return_value = "1.0.3"
+        manager.get_current_version.return_value = "1.0.5"
         update = MagicMock()
         manager.check_for_updates.return_value = update
-        result = check_and_apply("1.0.3")
+        states = []
+        manager.download_updates.side_effect = lambda _update, progress_callback: progress_callback(42)
+        result = check_and_apply("1.0.5", lambda state, percent: states.append((state, percent)))
         self.assertEqual(result["state"], "restarting")
-        manager.download_updates.assert_called_once_with(update)
+        self.assertEqual(states, [("checking", None), ("downloading", 0), ("downloading", 42), ("installing", 100)])
         manager.apply_updates_and_restart.assert_called_once_with(update)
 
     @patch("update_service.sys.frozen", True, create=True)
-    @patch.dict(os.environ, {"EXCEL_CONTRACT_UPDATE_SOURCE": "D:\\feed"})
-    @patch("update_service.Path.is_dir", return_value=True)
+    @patch.dict(os.environ, {}, clear=True)
     @patch("velopack.UpdateManager")
-    def test_update_failure_keeps_current_version(self, manager_type, _is_dir):
-        manager_type.return_value.get_current_version.return_value = "1.0.3"
-        manager_type.return_value.check_for_updates.side_effect = OSError("feed unavailable")
-        result = check_and_apply("1.0.3")
+    def test_connection_failure_keeps_current_version(self, manager_type):
+        manager_type.return_value.get_current_version.return_value = "1.0.5"
+        manager_type.return_value.check_for_updates.side_effect = OSError("GitHub unavailable")
+        result = check_and_apply("1.0.5")
         self.assertEqual(result["state"], "warning")
-        self.assertIn("feed unavailable", result["message"])
+        self.assertIn("GitHub unavailable", result["message"])
+
+    @patch("update_service.sys.frozen", True, create=True)
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("velopack.UpdateManager")
+    def test_download_failure_does_not_apply_update(self, manager_type):
+        manager = manager_type.return_value
+        manager.get_current_version.return_value = "1.0.5"
+        manager.check_for_updates.return_value = MagicMock()
+        manager.download_updates.side_effect = OSError("download interrupted")
+        result = check_and_apply("1.0.5")
+        self.assertEqual(result["state"], "warning")
+        self.assertIn("download interrupted", result["message"])
+        manager.apply_updates_and_restart.assert_not_called()
+
+    @patch("update_service.sys.frozen", True, create=True)
+    @patch.dict(os.environ, {"EXCEL_CONTRACT_UPDATE_SOURCE": "D:\\feed"}, clear=True)
+    @patch("update_service.Path.is_dir", return_value=True)
+    @patch("velopack.GithubSource")
+    @patch("velopack.UpdateManager")
+    def test_local_feed_override(self, manager_type, source_type, _is_dir):
+        manager_type.return_value.get_current_version.return_value = "1.0.5"
+        manager_type.return_value.check_for_updates.return_value = None
+        self.assertEqual(check_and_apply("1.0.5")["state"], "current")
+        manager_type.assert_called_once_with("D:\\feed")
+        source_type.assert_not_called()
 
 
 if __name__ == "__main__":

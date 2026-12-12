@@ -38,9 +38,20 @@ class DesktopApi:
         self._lock = threading.Lock()
         self._plan: Plan | None = None
         self._snapshot: tuple[str, str, str, str] | None = None
+        self._update_status: dict[str, str | int] = {"state": "checking", "version": version}
 
-    def check_updates(self) -> dict[str, str]:
-        return check_and_apply(self.version)
+    def _set_update_status(self, state: str, percent: int | None) -> None:
+        self._update_status = {"state": state, "version": self.version}
+        if percent is not None:
+            self._update_status["percent"] = max(0, min(100, int(percent)))
+
+    def get_update_status(self) -> dict[str, str | int]:
+        return self._update_status.copy()
+
+    def check_updates(self) -> dict[str, str | int]:
+        result = check_and_apply(self.version, self._set_update_status)
+        self._update_status = result.copy()
+        return result
 
     def choose_file(self, kind: str) -> str | None:
         if kind not in {"source", "target"} or self.window is None:

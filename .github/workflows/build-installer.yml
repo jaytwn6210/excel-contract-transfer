@@ -39,7 +39,7 @@ jobs:
         with:
           name: ExcelContractTransfer-installers
           path: |
-            Releases/*Setup.exe
-            Releases/*.msi
-            Releases/*full.nupkg
-            Releases/releases.win.json
+            Releases/v*/*Setup.exe
+            Releases/v*/*.msi
+            Releases/v*/*full.nupkg
+            Releases/v*/releases.win.json
