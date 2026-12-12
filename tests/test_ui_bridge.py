@@ -19,9 +19,14 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(set(payload), {"can_write", "duplicates", "items"})
         self.assertEqual(set(payload["items"][0]["rows"][0]), {"client", "product", "model", "service_item"})
 
+    def test_window_is_not_exposed_to_js_api_inspection(self):
+        self.api._window = object()
+        public_fields = {name for name in vars(self.api) if not name.startswith("_")}
+        self.assertEqual(public_fields, {"version"})
+
     @patch("ui_bridge.query")
     def test_file_selection_only_returns_path(self, reader):
-        self.api.window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/source.xlsx"]})()
+        self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/source.xlsx"]})()
         self.assertEqual(self.api.choose_file("source"), "D:/source.xlsx")
         reader.assert_not_called()
 

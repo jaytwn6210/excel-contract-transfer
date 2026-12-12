@@ -10,7 +10,7 @@ import webview
 from ui_bridge import DesktopApi
 
 
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 
 
 def ui_index() -> Path:
@@ -42,7 +42,7 @@ def main() -> None:
         min_size=(900, 620),
         background_color="#f6f8fb",
     )
-    api.window = window
+    api._window = window
     webview.start(gui="edgechromium", debug=False)
 
 

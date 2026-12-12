@@ -18,7 +18,7 @@ type Feedback = { kind: "success" | "error" | "info"; message: string }
 type UpdateStatus = { state: string; percent?: number; message?: string }
 type Bridge = { choose_file(kind: string): Promise<string | null>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.6"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.7"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 

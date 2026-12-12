@@ -34,7 +34,9 @@ def serialize_plan(plan: Plan) -> dict:
 class DesktopApi:
     def __init__(self, version: str):
         self.version = version
-        self.window: webview.Window | None = None
+        # Keep the pywebview Window private: exposing it makes the JS bridge
+        # recursively inspect the window and its reference back to this API.
+        self._window: webview.Window | None = None
         self._lock = threading.Lock()
         self._plan: Plan | None = None
         self._snapshot: tuple[str, str, str, str] | None = None
@@ -81,9 +83,9 @@ class DesktopApi:
             return self._update_status.copy()
 
     def choose_file(self, kind: str) -> str | None:
-        if kind not in {"source", "target"} or self.window is None:
+        if kind not in {"source", "target"} or self._window is None:
             raise ValueError("不支援的檔案類型")
-        result = self.window.create_file_dialog(
+        result = self._window.create_file_dialog(
             webview.OPEN_DIALOG,
             file_types=("Excel files (*.xlsx;*.xlsm;*.xls)",),
         )
