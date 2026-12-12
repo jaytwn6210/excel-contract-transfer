@@ -24,6 +24,12 @@ class BridgeTest(unittest.TestCase):
         public_fields = {name for name in vars(self.api) if not name.startswith("_")}
         self.assertEqual(public_fields, {"version"})
 
+    def test_available_update_can_time_out_safely(self):
+        self.api._set_update_status("available", None, {"target_version": "1.0.8"})
+        status = self.api.cancel_update()
+        self.assertEqual(status["state"], "warning")
+        self.assertIn("沒有回應", status["message"])
+
     @patch("ui_bridge.query")
     def test_file_selection_only_returns_path(self, reader):
         self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/source.xlsx"]})()

@@ -2,12 +2,15 @@ name: Build Windows installer
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 jobs:
   package:
     runs-on: windows-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,9 +35,54 @@ jobs:
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_logic.py -v
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui_bridge.py -v
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_update_service.py -v
+      - name: Check tag and application version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $code = Get-Content -Raw desktop/modern_app.py
+          $version = [regex]::Match($code, 'VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag does not match the application version.' }
       - name: Build installers
         shell: pwsh
         run: .\build.ps1
+      - name: Verify release contents
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content -Raw desktop/modern_app.py), 'VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          .\.venv\Scripts\python.exe scripts/verify_release.py $version
+      - name: Publish stable GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $dir = "Releases/v$version"
+          gh release create $env:GITHUB_REF_NAME `
+            "$dir/JayTwn.ExcelContractTransfer-win-Setup.exe" `
+            "$dir/JayTwn.ExcelContractTransfer-$version-full.nupkg" `
+            "$dir/releases.win.json" `
+            --verify-tag --title "v$version" --generate-notes
+      - name: Verify public update feed
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$version/releases.win.json"
+          $feed = $null
+          for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            try {
+              $response = Invoke-WebRequest -Uri $url -UseBasicParsing
+              $feedText = if ($response.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($response.Content) } else { [string]$response.Content }
+              $feed = $feedText | ConvertFrom-Json
+              break
+            } catch {
+              if ($attempt -eq 4) { throw }
+              Start-Sleep -Seconds 3
+            }
+          }
+          if ($feed.Assets.Count -ne 1 -or $feed.Assets[0].Version -ne $version) { throw 'Published update feed is invalid.' }
+          Write-Output "Published v$version feed is reachable."
       - uses: actions/upload-artifact@v4
         with:
           name: ExcelContractTransfer-installers

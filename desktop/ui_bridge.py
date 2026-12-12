@@ -40,21 +40,21 @@ class DesktopApi:
         self._lock = threading.Lock()
         self._plan: Plan | None = None
         self._snapshot: tuple[str, str, str, str] | None = None
-        self._update_status: dict[str, str | int] = {"state": "checking", "version": version}
+        self._update_status: dict[str, str | int | float] = {"state": "checking", "version": version}
         self._update_lock = threading.Lock()
         self._update_started = False
         self._update_cancelled = threading.Event()
 
-    def _set_update_status(self, state: str, percent: int | None) -> None:
+    def _set_update_status(self, state: str, percent: int | None, detail: dict[str, str | int | float]) -> None:
         with self._update_lock:
             if self._update_cancelled.is_set():
                 return
-            status: dict[str, str | int] = {"state": state, "version": self.version}
+            status: dict[str, str | int | float] = {"state": state, "version": self.version, **detail}
             if percent is not None:
                 status["percent"] = max(0, min(100, int(percent)))
             self._update_status = status
 
-    def get_update_status(self) -> dict[str, str | int]:
+    def get_update_status(self) -> dict[str, str | int | float]:
         with self._update_lock:
             return self._update_status.copy()
 
@@ -64,16 +64,16 @@ class DesktopApi:
             if not self._update_cancelled.is_set():
                 self._update_status = result.copy()
 
-    def check_updates(self) -> dict[str, str | int]:
+    def check_updates(self) -> dict[str, str | int | float]:
         with self._update_lock:
             if not self._update_started:
                 self._update_started = True
                 threading.Thread(target=self._run_update, name="update-check", daemon=True).start()
             return self._update_status.copy()
 
-    def cancel_update(self) -> dict[str, str | int]:
+    def cancel_update(self) -> dict[str, str | int | float]:
         with self._update_lock:
-            if self._update_status["state"] not in {"checking", "downloading"}:
+            if self._update_status["state"] not in {"checking", "available", "downloading"}:
                 return self._update_status.copy()
             self._update_cancelled.set()
             self._update_status = {

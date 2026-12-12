@@ -10,15 +10,15 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useTheme } from "@/components/theme-provider"
 import { useAutoAdvance } from "@/hooks/use-auto-advance"
+import { UpdateDialog, type UpdateStatus } from "@/components/update-dialog"
 
 type Row = { client: string; product: string; model: string; service_item: string }
 type Item = { code: string; month: string; status: "new" | "same" | "error"; detail: string; target_row: number | null; rows: Row[] }
 type Plan = { can_write: boolean; duplicates: number; items: Item[] }
 type Feedback = { kind: "success" | "error" | "info"; message: string }
-type UpdateStatus = { state: string; percent?: number; message?: string }
 type Bridge = { choose_file(kind: string): Promise<string | null>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.7"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.8"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -39,8 +39,7 @@ export default function ContractTransferApp() {
   const [writing, setWriting] = useState(false)
   const [notice, setNotice] = useState("請選取來源與目標 Excel，輸入密碼和案件編號。")
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const [updateState, setUpdateState] = useState("checking")
-  const [updatePercent, setUpdatePercent] = useState<number | null>(null)
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: "checking" })
   const [detail, setDetail] = useState<Item | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -54,7 +53,9 @@ export default function ContractTransferApp() {
   const currentKey = JSON.stringify([source, target, password, codes])
   const currentPlan = !!plan && planKey === currentKey
   const pending = plan?.items.filter(item => item.status === "new") ?? []
-  const updateBusy = ["checking", "downloading", "installing", "restarting"].includes(updateState)
+  const updateState = updateStatus.state
+  const updatePercent = updateStatus.percent
+  const updateBusy = ["checking", "available", "downloading", "installing", "restarting"].includes(updateState)
 
   useEffect(() => {
     let poller: ReturnType<typeof setInterval> | undefined
@@ -68,8 +69,7 @@ export default function ContractTransferApp() {
       finished = true
       clearInterval(poller)
       clearTimeout(checkTimer)
-      setUpdateState("warning")
-      setUpdatePercent(null)
+      setUpdateStatus({ state: "warning" })
       setNotice("更新伺服器暫時沒有回應；目前版本可繼續使用。")
       window.pywebview?.api?.cancel_update?.().catch(() => undefined)
     }
@@ -77,8 +77,7 @@ export default function ContractTransferApp() {
       if (finished) return
       const key = `${result.state}:${result.percent ?? ""}`
       if (key !== lastKey) { lastKey = key; lastActivity = Date.now() }
-      setUpdateState(result.state)
-      setUpdatePercent(result.percent ?? null)
+      setUpdateStatus(result)
       if (result.message) setNotice(result.message)
       if (result.state !== "checking") clearTimeout(checkTimer)
       if (["current", "development", "warning", "restarting"].includes(result.state)) {
@@ -87,18 +86,18 @@ export default function ContractTransferApp() {
         clearTimeout(checkTimer)
       }
     }
-    const fallback = setTimeout(() => { if (!window.pywebview?.api) setUpdateState("preview") }, 1200)
+    const fallback = setTimeout(() => { if (!window.pywebview?.api) setUpdateStatus({ state: "preview" }) }, 1200)
     const ready = () => {
       if (started) return
       started = true
       clearTimeout(fallback)
-      if (!window.pywebview?.api?.check_updates) { setUpdateState("preview"); return }
+      if (!window.pywebview?.api?.check_updates) { setUpdateStatus({ state: "preview" }); return }
       poller = setInterval(() => {
         window.pywebview?.api?.get_update_status?.().then(showStatus).catch(() => undefined)
         if (lastKey.startsWith("downloading:") && Date.now() - lastActivity > 120000) stopWaiting()
       }, 400)
       checkTimer = setTimeout(stopWaiting, 15000)
-      window.pywebview.api.check_updates().then(showStatus).catch(error => { if (!finished) { finished = true; clearInterval(poller); clearTimeout(checkTimer); setUpdateState("warning"); setNotice(`更新檢查未完成：${errorText(error)}`) } })
+      window.pywebview.api.check_updates().then(showStatus).catch(error => { if (!finished) { finished = true; clearInterval(poller); clearTimeout(checkTimer); setUpdateStatus({ state: "warning" }); setNotice(`更新檢查未完成：${errorText(error)}`) } })
     }
     if (window.pywebview?.api) ready()
     else window.addEventListener("pywebviewready", ready, { once: true })
@@ -157,7 +156,7 @@ export default function ContractTransferApp() {
     <header className="topbar"><div className="topbar-inner"><div className="brand"><div className="brand-mark"><FileSpreadsheet size={21} /></div><div><strong>案件資料批次轉填</strong><span>Contract transfer workspace</span></div></div><div className="top-actions"><span className="version">v{VERSION}</span><Button variant="outline" size="icon" className="theme-button" title={theme === "dark" ? "切換淺色模式" : "切換深色模式"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</Button></div></div></header>
     <main className="workspace">
       <div className="page-intro"><span className="eyebrow">EXCEL WORKFLOW</span><h1>讓案件資料轉填更清楚</h1><p>選取檔案、查詢案件，核對五欄資料與目標列後，再一次確認寫入。</p></div>
-      <div className="status-strip"><ShieldCheck size={18} /><span>{updateState === "checking" ? "正在檢查程式版本…" : updateState === "downloading" ? `正在下載更新 ${updatePercent ?? 0}%` : updateState === "installing" ? "正在安裝更新…" : updateState === "restarting" ? "正在重新啟動…" : updateState === "warning" ? "更新檢查未完成" : "啟動後自動檢查更新"}</span><span className="status-divider" /><span className="status-text">{notice}</span>{updateState === "downloading" && <progress max={100} value={updatePercent ?? 0} aria-label="更新下載進度" />}</div>
+      <div className="status-strip"><ShieldCheck size={18} /><span>{updateState === "checking" ? "正在檢查程式版本…" : updateState === "available" ? "發現新版本，準備下載…" : updateState === "downloading" ? `正在下載更新 ${updatePercent ?? 0}%` : updateState === "installing" ? "正在安裝更新…" : updateState === "restarting" ? "正在重新啟動…" : updateState === "warning" ? "更新檢查未完成" : "啟動後自動檢查更新"}</span><span className="status-divider" /><span className="status-text">{notice}</span>{updateState === "downloading" && <progress max={100} value={updatePercent ?? 0} aria-label="更新下載進度" />}</div>
       <Card className="workspace-card"><CardHeader><CardTitle className="card-title">目前使用設定</CardTitle><p className="card-subtitle">檔案與密碼僅在本次開啟期間使用</p></CardHeader><CardContent className="settings-grid">
         <div className="field"><label htmlFor="source">來源 Excel</label><div className="input-with-action"><Input ref={sourceRef} id="source" value={source} onChange={e => setSource(e.target.value)} {...sourceAdvance} placeholder="選擇每半年更新的來源檔案" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("source")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
         <div className="field"><label htmlFor="target">目標 Excel</label><div className="input-with-action"><Input ref={targetRef} id="target" value={target} onChange={e => setTarget(e.target.value)} {...targetAdvance} placeholder="選擇 Lab Project List.xlsx" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("target")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
@@ -168,6 +167,7 @@ export default function ContractTransferApp() {
       <Card className="workspace-card results-card"><CardContent className="section-content"><Heading step="03" title="逐筆核對結果" help="點選案件可查看 Contract No、Client、Product、Model、Service item。" /><div className="table-frame"><Table><TableHeader><TableRow><TableHead>Contract No</TableHead><TableHead>來源月份</TableHead><TableHead>來源筆數</TableHead><TableHead>目標狀態</TableHead><TableHead>預計位置</TableHead><TableHead className="text-right">詳情</TableHead></TableRow></TableHeader><TableBody>{plan?.items.length ? plan.items.map((item, index) => <TableRow key={`${item.code}-${index}`} className="result-row" onClick={() => setDetail(item)}><TableCell className="code-cell">{item.code}</TableCell><TableCell>{item.month}</TableCell><TableCell>{item.rows.length || "—"}</TableCell><TableCell><Badge variant={item.status === "error" ? "destructive" : "secondary"} className={`state-badge state-${item.status}`}>{item.status === "new" ? "待新增" : item.status === "same" ? "已存在，略過" : "需人工處理"}</Badge><span className="row-detail">{item.detail}</span></TableCell><TableCell>{item.target_row ? `第 ${item.target_row} 列` : "—"}</TableCell><TableCell className="text-right"><ChevronRight size={16} /></TableCell></TableRow>) : <TableRow><TableCell colSpan={6} className="empty-table"><FileSpreadsheet size={27} /><strong>等待查詢結果</strong><span>輸入案件編號並按「查詢全部」，結果會顯示在這裡。</span></TableCell></TableRow>}</TableBody></Table></div><p className="table-note">已有相同資料會略過；若內容不同，整批寫入會停止並提示人工檢查。</p></CardContent></Card>
       <footer className="page-footer"><span>案件資料批次轉填</span><span>來源唯讀查詢 · 寫入前再次驗證</span></footer>
     </main>
+    <UpdateDialog status={updateStatus} currentVersion={VERSION} />
     <Dialog open={previewOpen} onOpenChange={setPreviewOpen}><DialogContent className="detail-dialog"><DialogHeader><DialogTitle>目標位置預覽</DialogTitle><DialogDescription>逐筆確認狀態與預計列；點選案件查看五欄內容。</DialogDescription></DialogHeader><div className="preview-list">{plan?.items.map((item, index) => <button key={`${item.code}-${index}`} onClick={() => { setPreviewOpen(false); setDetail(item) }}><span><strong>{item.code}</strong><small>{item.detail || (item.status === "new" ? "待新增" : "—")}</small></span><span>{item.target_row ? `第 ${item.target_row} 列` : "—"} · {item.rows.length} 列 <ChevronRight size={15} /></span></button>)}</div></DialogContent></Dialog>
     <Dialog open={!!detail} onOpenChange={open => { if (!open) setDetail(null) }}><DialogContent className="detail-dialog"><DialogHeader><DialogTitle>五欄資料預覽</DialogTitle><DialogDescription>{detail?.code} · {detail?.detail || "待新增"}</DialogDescription></DialogHeader>{detail?.rows.map((row, index) => <div className="detail-grid" key={index}><strong>第 {index + 1} 列</strong><dl><dt>Contract No</dt><dd>{detail.code}</dd><dt>Client</dt><dd>{row.client}</dd><dt>Product</dt><dd>{row.product}</dd><dt>Model</dt><dd>{row.model}</dd><dt>Service item</dt><dd>{row.service_item}</dd></dl></div>)}</DialogContent></Dialog>
     <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>確認批次寫入</AlertDialogTitle><AlertDialogDescription>將下列案件寫入目標 Excel。請確認目標檔沒有其他人正在編輯。</AlertDialogDescription></AlertDialogHeader><div className="confirm-list">{pending.map(item => <div key={item.code}><span>{item.code}</span><span>第 {item.target_row} 列 · {item.rows.length} 列</span></div>)}</div><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={writePlan}>確認寫入</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

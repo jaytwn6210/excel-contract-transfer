@@ -22,18 +22,23 @@ class UpdateServiceTest(unittest.TestCase):
 
     @patch("update_service.sys.frozen", True, create=True)
     @patch.dict(os.environ, {}, clear=True)
+    @patch("update_service.time.sleep")
     @patch("velopack.GithubSource")
     @patch("velopack.UpdateManager")
-    def test_available_update_downloads_and_restarts(self, manager_type, _source_type):
+    def test_available_update_downloads_and_restarts(self, manager_type, _source_type, _sleep):
         manager = manager_type.return_value
         manager.get_current_version.return_value = "1.0.5"
         update = MagicMock()
+        update.TargetFullRelease.Version = "1.0.8"
+        update.TargetFullRelease.Size = 20_000_000
         manager.check_for_updates.return_value = update
         states = []
         manager.download_updates.side_effect = lambda _update, progress_callback: progress_callback(42)
-        result = check_and_apply("1.0.5", lambda state, percent: states.append((state, percent)))
+        result = check_and_apply("1.0.5", lambda state, percent, detail: states.append((state, percent, detail)))
         self.assertEqual(result["state"], "restarting")
-        self.assertEqual(states, [("checking", None), ("downloading", 0), ("downloading", 42), ("installing", 100)])
+        self.assertEqual([state for state, _, _ in states], ["checking", "available", "downloading", "downloading", "installing"])
+        self.assertEqual(states[1][2], {"target_version": "1.0.8", "total_bytes": 20_000_000})
+        self.assertEqual(states[3][2]["downloaded_bytes"], 8_400_000)
         manager.apply_updates_and_restart.assert_called_once_with(update)
 
     @patch("update_service.sys.frozen", True, create=True)
@@ -48,8 +53,9 @@ class UpdateServiceTest(unittest.TestCase):
 
     @patch("update_service.sys.frozen", True, create=True)
     @patch.dict(os.environ, {}, clear=True)
+    @patch("update_service.time.sleep")
     @patch("velopack.UpdateManager")
-    def test_download_failure_does_not_apply_update(self, manager_type):
+    def test_download_failure_does_not_apply_update(self, manager_type, _sleep):
         manager = manager_type.return_value
         manager.get_current_version.return_value = "1.0.5"
         manager.check_for_updates.return_value = MagicMock()
@@ -58,6 +64,20 @@ class UpdateServiceTest(unittest.TestCase):
         self.assertEqual(result["state"], "warning")
         self.assertIn("download interrupted", result["message"])
         manager.apply_updates_and_restart.assert_not_called()
+
+    @patch("update_service.sys.frozen", True, create=True)
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("update_service.time.sleep")
+    @patch("velopack.UpdateManager")
+    def test_cancelled_available_update_does_not_download(self, manager_type, _sleep):
+        manager = manager_type.return_value
+        manager.get_current_version.return_value = "1.0.7"
+        manager.check_for_updates.return_value = MagicMock()
+        cancellation_checks = iter([False, True])
+        result = check_and_apply("1.0.7", is_cancelled=lambda: next(cancellation_checks))
+        self.assertEqual(result["state"], "warning")
+        self.assertIn("逾時", result["message"])
+        manager.download_updates.assert_not_called()
 
     @patch("update_service.sys.frozen", True, create=True)
     @patch.dict(os.environ, {}, clear=True)
