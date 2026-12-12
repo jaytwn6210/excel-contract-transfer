@@ -60,6 +60,18 @@ class UpdateServiceTest(unittest.TestCase):
         manager.apply_updates_and_restart.assert_not_called()
 
     @patch("update_service.sys.frozen", True, create=True)
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("velopack.UpdateManager")
+    def test_timed_out_check_does_not_download_or_restart(self, manager_type):
+        manager = manager_type.return_value
+        manager.get_current_version.return_value = "1.0.6"
+        manager.check_for_updates.return_value = MagicMock()
+        result = check_and_apply("1.0.6", is_cancelled=lambda: True)
+        self.assertEqual(result["state"], "warning")
+        manager.download_updates.assert_not_called()
+        manager.apply_updates_and_restart.assert_not_called()
+
+    @patch("update_service.sys.frozen", True, create=True)
     @patch.dict(os.environ, {"EXCEL_CONTRACT_UPDATE_SOURCE": "D:\\feed"}, clear=True)
     @patch("update_service.Path.is_dir", return_value=True)
     @patch("velopack.GithubSource")

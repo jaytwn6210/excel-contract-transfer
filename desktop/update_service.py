@@ -12,7 +12,9 @@ GITHUB_REPO_URL = "https://github.com/jaytwn6210/excel-contract-transfer"
 
 
 def check_and_apply(
-    version: str, on_status: Callable[[str, int | None], None] | None = None
+    version: str,
+    on_status: Callable[[str, int | None], None] | None = None,
+    is_cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, str]:
     if not getattr(sys, "frozen", False):
         return {"state": "development", "version": version}
@@ -31,6 +33,8 @@ def check_and_apply(
         if on_status:
             on_status("checking", None)
         update = manager.check_for_updates()
+        if is_cancelled and is_cancelled():
+            return {"state": "warning", "version": version, "message": "更新檢查已逾時；目前版本可繼續使用。"}
         if update is None:
             return {"state": "current", "version": version}
         if on_status:
@@ -39,6 +43,8 @@ def check_and_apply(
             update,
             progress_callback=(lambda percent: on_status("downloading", percent)) if on_status else None,
         )
+        if is_cancelled and is_cancelled():
+            return {"state": "warning", "version": version, "message": "更新下載已逾時；目前版本可繼續使用。"}
         if on_status:
             on_status("installing", 100)
         manager.apply_updates_and_restart(update)

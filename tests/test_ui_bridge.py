@@ -1,6 +1,8 @@
 """Bridge keeps plans in memory and refuses stale writes."""
 
 import unittest
+import threading
+import time
 from unittest.mock import patch
 
 from excel_transfer import Item, Plan, SourceRow
@@ -42,6 +44,25 @@ class BridgeTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.api.write("source", "target", "password", "C1232612001")
         self.assertIs(self.api._plan, self.plan)
+
+    @patch("ui_bridge.check_and_apply")
+    def test_slow_update_check_does_not_block_ui_and_can_be_cancelled(self, checker):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_check(_version, _status, _is_cancelled):
+            entered.set()
+            release.wait(2)
+            return {"state": "current", "version": "1.0.3"}
+
+        checker.side_effect = slow_check
+        started = time.monotonic()
+        self.assertEqual(self.api.check_updates()["state"], "checking")
+        self.assertLess(time.monotonic() - started, 0.5)
+        self.assertTrue(entered.wait(1))
+        self.assertEqual(self.api.cancel_update()["state"], "warning")
+        release.set()
+        self.assertEqual(self.api.get_update_status()["state"], "warning")
 
 
 if __name__ == "__main__":

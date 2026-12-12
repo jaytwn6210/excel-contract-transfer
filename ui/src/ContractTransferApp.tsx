@@ -16,9 +16,9 @@ type Item = { code: string; month: string; status: "new" | "same" | "error"; det
 type Plan = { can_write: boolean; duplicates: number; items: Item[] }
 type Feedback = { kind: "success" | "error" | "info"; message: string }
 type UpdateStatus = { state: string; percent?: number; message?: string }
-type Bridge = { choose_file(kind: string): Promise<string | null>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus> }
+type Bridge = { choose_file(kind: string): Promise<string | null>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.5"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.6"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -58,24 +58,51 @@ export default function ContractTransferApp() {
 
   useEffect(() => {
     let poller: ReturnType<typeof setInterval> | undefined
+    let checkTimer: ReturnType<typeof setTimeout> | undefined
     let finished = false
+    let started = false
+    let lastActivity = Date.now()
+    let lastKey = ""
+    const stopWaiting = () => {
+      if (finished) return
+      finished = true
+      clearInterval(poller)
+      clearTimeout(checkTimer)
+      setUpdateState("warning")
+      setUpdatePercent(null)
+      setNotice("更新伺服器暫時沒有回應；目前版本可繼續使用。")
+      window.pywebview?.api?.cancel_update?.().catch(() => undefined)
+    }
     const showStatus = (result: UpdateStatus) => {
+      if (finished) return
+      const key = `${result.state}:${result.percent ?? ""}`
+      if (key !== lastKey) { lastKey = key; lastActivity = Date.now() }
       setUpdateState(result.state)
       setUpdatePercent(result.percent ?? null)
       if (result.message) setNotice(result.message)
+      if (result.state !== "checking") clearTimeout(checkTimer)
+      if (["current", "development", "warning", "restarting"].includes(result.state)) {
+        finished = true
+        clearInterval(poller)
+        clearTimeout(checkTimer)
+      }
     }
     const fallback = setTimeout(() => { if (!window.pywebview?.api) setUpdateState("preview") }, 1200)
     const ready = () => {
+      if (started) return
+      started = true
       clearTimeout(fallback)
       if (!window.pywebview?.api?.check_updates) { setUpdateState("preview"); return }
       poller = setInterval(() => {
-        window.pywebview?.api?.get_update_status?.().then(result => { if (!finished) showStatus(result) }).catch(() => undefined)
+        window.pywebview?.api?.get_update_status?.().then(showStatus).catch(() => undefined)
+        if (lastKey.startsWith("downloading:") && Date.now() - lastActivity > 120000) stopWaiting()
       }, 400)
-      window.pywebview.api.check_updates().then(result => { finished = true; showStatus(result) }).catch(error => { finished = true; setUpdateState("warning"); setNotice(`更新檢查未完成：${errorText(error)}`) }).finally(() => clearInterval(poller))
+      checkTimer = setTimeout(stopWaiting, 15000)
+      window.pywebview.api.check_updates().then(showStatus).catch(error => { if (!finished) { finished = true; clearInterval(poller); clearTimeout(checkTimer); setUpdateState("warning"); setNotice(`更新檢查未完成：${errorText(error)}`) } })
     }
     if (window.pywebview?.api) ready()
     else window.addEventListener("pywebviewready", ready, { once: true })
-    return () => { clearTimeout(fallback); clearInterval(poller); window.removeEventListener("pywebviewready", ready) }
+    return () => { finished = true; clearTimeout(fallback); clearTimeout(checkTimer); clearInterval(poller); window.removeEventListener("pywebviewready", ready) }
   }, [])
 
   useEffect(() => {
