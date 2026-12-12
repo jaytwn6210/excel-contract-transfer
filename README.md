@@ -1,10 +1,10 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.18 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.19 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
-1. 來源與目標都先選資料夾，再由程式內的視窗列出 Excel 檔名供選取。選取時只記錄路徑，不會開啟或讀取 Excel 內容；按「查詢並寫入」後才唯讀讀取來源。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源與目標路徑儲存在使用者設定資料夾，來源密碼儲存在 Windows 憑證保管區；重啟程式後自動帶入，也可手動修改。密碼不寫入專案或設定檔。
+1. 來源與目標都先選資料夾，再由程式內的視窗列出 Excel 檔名供選取。選取時只記錄路徑，不會開啟或讀取 Excel 內容；按「查詢並寫入」後才唯讀讀取來源。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源與目標路徑儲存在使用者設定資料夾，來源密碼優先儲存在 Windows 憑證保管區；不可用時使用 Windows DPAPI 加密後存於同一使用者設定資料夾，重啟後自動帶入。密碼不以明文寫入專案或設定檔。
 2. 使用者可逐行輸入或貼上多個 Contract No。同一批只使用一份來源檔，不跨半年度檔案。
 3. 編號格式為 `C` + 3 位客戶代號 + 2 位年份 + 2 位月份 + 3 位案件序號，例如 `C0012610001` 對應 2026 年 10 月。依年月選擇來源工作表，例如 `2026-Oct`。
 4. 找出該 Contract No 的所有來源列，擷取 `Contract No`、`Client`、`Product`、`Model`、`Service item`。來源可能一案多列，各服務項目保留原順序。
@@ -17,7 +17,8 @@ Windows 桌面工具專案。v1.0.18 使用 Shadcn UI / React、Lucide Icons 與
 - 桌面主畫面使用多筆輸入、單一「查詢並寫入」按鈕、逐筆結果表及五欄資料預覽。案件編號欄空白時呈黃色背景，輸入後恢復一般樣式。右上角可展開或收合來源、目標與密碼設定；三項設定齊全時，下次啟動預設收合。輸入完成不得自動儲存或送出。
 - 點擊「查詢並寫入」會顯示處理進度視窗，依實際完成的查詢、寫入、核對與開檔階段更新進度；失敗或無需寫入時顯示原因，不提供可能導致重複寫入的快速重試。視窗關閉後仍可在主畫面查看逐筆結果。
 - 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
-- 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 僅儲存來源與目標路徑，密碼使用 Windows 憑證保管區；案件資料及主題只在本次執行期間留於記憶體。
+- 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 以 JSON 僅儲存來源與目標路徑，密碼優先使用 Windows 憑證保管區；不可用時使用 DPAPI 加密備援檔 `password.dpapi`。使用者已同意必要時使用同機器加密模式；此檔保存在目前使用者設定資料夾，不推送至專案。案件資料及主題只在本次執行期間留於記憶體。
+- 同機器加密備援檔須由 Windows 使用者資料夾權限保護；其他本機帳號若取得此檔，可能解密密碼。程式不會將備援檔或密碼寫入 GitHub。
 - Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。
 - EXE 與安裝套件使用 `installer/Excel_Data_Extractor_Color.ico`；Velopack 建立的桌面及開始功能表捷徑沿用此圖示。
 - 安裝版啟動時在背景自動檢查公開 GitHub 的穩定版 Release。發現新版本時顯示更新視窗，自動下載、顯示 Velopack 回報的百分比、套件容量、依進度計算的速度與剩餘時間，完成後安裝並重新啟動；沒有「稍後」按鈕。檢查超過 15 秒或下載進度停滯超過 120 秒時取消後續安裝、解除主畫面等待，仍可使用目前版本。測試或內部部署可用 `EXCEL_CONTRACT_UPDATE_SOURCE` 指定本機／共用資料夾取代 GitHub 來源；程式不包含 GitHub 權杖。

@@ -107,9 +107,9 @@ class DesktopApi:
         with self._settings_lock:
             return load_saved_settings()
 
-    def save_settings(self, source: str, target: str, password: str) -> bool:
+    def save_settings(self, source: str, target: str, password: str, update_password: bool = True) -> bool:
         with self._settings_lock:
-            save_saved_settings(source, target, password)
+            save_saved_settings(source, target, password, update_password)
         return True
 
     def open_target(self, target: str) -> bool:

@@ -27,6 +27,11 @@ class BridgeTest(unittest.TestCase):
         public_fields = {name for name in vars(self.api) if not name.startswith("_")}
         self.assertEqual(public_fields, {"version"})
 
+    @patch("ui_bridge.save_saved_settings")
+    def test_path_change_does_not_touch_saved_password(self, save):
+        self.assertTrue(self.api.save_settings("source", "target", "", False))
+        save.assert_called_once_with("source", "target", "", False)
+
     def test_available_update_can_time_out_safely(self):
         self.api._set_update_status("available", None, {"target_version": "1.0.8"})
         status = self.api.cancel_update()

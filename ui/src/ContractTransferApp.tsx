@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, FileSpreadsheet, FolderOpen, LoaderCircle, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,9 +17,9 @@ type Item = { code: string; month: string; status: "new" | "same" | "error"; det
 type Plan = { can_write: boolean; duplicates: number; items: Item[] }
 type Feedback = { kind: "success" | "error" | "info"; message: string }
 type ExcelPicker = { folder: string; files: { name: string; path: string }[] }
-type Bridge = { choose_excel_folder(kind: "source" | "target"): Promise<ExcelPicker | null>; load_settings(): Promise<{ source: string; target: string; password: string }>; save_settings(source: string, target: string, password: string): Promise<boolean>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
+type Bridge = { choose_excel_folder(kind: "source" | "target"): Promise<ExcelPicker | null>; load_settings(): Promise<{ source: string; target: string; password: string }>; save_settings(source: string, target: string, password: string, updatePassword: boolean): Promise<boolean>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.18"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.19"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -45,8 +45,9 @@ export default function ContractTransferApp() {
   const [excelPicker, setExcelPicker] = useState<(ExcelPicker & { kind: "source" | "target" }) | null>(null)
   const [excelFilter, setExcelFilter] = useState("")
   const [settingsReady, setSettingsReady] = useState(false)
+  const [settingsDirty, setSettingsDirty] = useState(false)
   const [settingsExpanded, setSettingsExpanded] = useState(true)
-  const settingsEditedRef = useRef(false)
+  const settingsEditedRef = useRef({ source: false, target: false, password: false })
   const codesRef = useRef<HTMLTextAreaElement>(null)
   const sourceRef = useRef<HTMLInputElement>(null)
   const targetRef = useRef<HTMLInputElement>(null)
@@ -56,6 +57,11 @@ export default function ContractTransferApp() {
   const passwordAdvance = useAutoAdvance(password, passwordRef, codesRef)
   const updateState = updateStatus.state
   const updateBusy = ["checking", "available", "downloading", "installing", "restarting"].includes(updateState)
+  const persistSettings = useCallback((nextSource: string, nextTarget: string, nextPassword: string) => {
+    if (!settingsReady || !Object.values(settingsEditedRef.current).some(Boolean)) return
+    window.pywebview?.api?.save_settings(nextSource, nextTarget, nextPassword, settingsEditedRef.current.password)
+      .catch(error => setNotice(`設定未完整儲存：${errorText(error)}`))
+  }, [settingsReady])
 
   useEffect(() => {
     let poller: ReturnType<typeof setInterval> | undefined
@@ -116,46 +122,49 @@ export default function ContractTransferApp() {
 
   useEffect(() => {
     let closed = false
-    let started = false
+    let loading = false
+    let finished = false
+    let failures = 0
     const restore = () => {
       const api = window.pywebview?.api
-      if (started || typeof api?.load_settings !== "function") return
-      started = true
-      clearInterval(poller)
-      clearTimeout(timeout)
+      if (finished || loading || typeof api?.load_settings !== "function") return
+      loading = true
       api.load_settings().then(saved => {
         if (closed) return
-        if (!settingsEditedRef.current) {
-          setSource(saved.source)
-          setTarget(saved.target)
-          setPassword(saved.password)
-          if (saved.source && saved.target && saved.password) setSettingsExpanded(false)
-        }
+        finished = true
+        clearInterval(poller)
+        clearTimeout(timeout)
+        const edited = settingsEditedRef.current
+        if (!edited.source) setSource(saved.source)
+        if (!edited.target) setTarget(saved.target)
+        if (!edited.password) setPassword(saved.password)
+        if (saved.source && saved.target && saved.password && !edited.source && !edited.target && !edited.password) setSettingsExpanded(false)
+        if (saved.source && saved.target && !saved.password && !edited.password) setNotice("已還原來源與目標檔案；來源密碼未能還原，請重新輸入。")
         setSettingsReady(true)
       }).catch(error => {
         if (closed) return
+        loading = false
+        failures += 1
         setNotice(`讀取已儲存設定失敗：${errorText(error)}`)
+        if (failures >= 3) { finished = true; clearInterval(poller); clearTimeout(timeout); setSettingsReady(true) }
       })
     }
     window.addEventListener("pywebviewready", restore)
-    const poller = setInterval(restore, 200)
+    const poller = setInterval(restore, 500)
     const timeout = setTimeout(() => {
-      if (!started) {
-        clearInterval(poller)
-        setSettingsReady(true)
-      }
+      if (!finished) setNotice("仍在等待桌面程式載入已儲存設定；設定不會被空白內容覆寫。")
     }, 15000)
     restore()
     return () => { closed = true; clearInterval(poller); clearTimeout(timeout); window.removeEventListener("pywebviewready", restore) }
   }, [])
 
   useEffect(() => {
-    if (!settingsReady || !window.pywebview?.api?.save_settings) return
+    if (!settingsReady || !settingsDirty || !window.pywebview?.api?.save_settings) return
     const timer = setTimeout(() => {
-      window.pywebview?.api.save_settings(source, target, password).catch(error => setNotice(`儲存設定失敗：${errorText(error)}`))
+      persistSettings(source, target, password)
     }, 600)
     return () => clearTimeout(timer)
-  }, [settingsReady, source, target, password])
+  }, [settingsReady, settingsDirty, source, target, password, persistSettings])
 
   useEffect(() => {
     if (codesRef.current) {
@@ -171,10 +180,9 @@ export default function ContractTransferApp() {
     } catch (error) { setNotice(`選擇資料夾失敗：${errorText(error)}`) }
   }
   function selectExcel(path: string) {
-    settingsEditedRef.current = true
-    if (excelPicker?.kind === "source") setSource(path)
-    else if (excelPicker?.kind === "target") setTarget(path)
-    setSettingsReady(true)
+    if (excelPicker?.kind === "source") { settingsEditedRef.current.source = true; setSource(path); persistSettings(path, target, password) }
+    else if (excelPicker?.kind === "target") { settingsEditedRef.current.target = true; setTarget(path); persistSettings(source, path, password) }
+    setSettingsDirty(true)
     setExcelPicker(null)
     setExcelFilter("")
     setNotice("已選取檔案；按「查詢並寫入」才會讀取與處理案件。")
@@ -254,9 +262,9 @@ export default function ContractTransferApp() {
           <Button type="button" variant="ghost" size="icon" className="settings-toggle" aria-label={settingsExpanded ? "收合目前使用設定" : "展開目前使用設定"} aria-expanded={settingsExpanded} aria-controls="settings-fields" onClick={() => setSettingsExpanded(value => !value)}>{settingsExpanded ? <ChevronUp size={19} /> : <ChevronDown size={19} />}</Button>
         </CardHeader>
         <CardContent id="settings-fields" className="settings-grid" hidden={!settingsExpanded}>
-        <div className="field"><label htmlFor="source">來源 Excel</label><div className="input-with-action"><Input ref={sourceRef} id="source" value={source} onChange={e => { settingsEditedRef.current = true; setSource(e.target.value); setSettingsReady(true) }} {...sourceAdvance} placeholder="選擇每半年更新的來源檔案" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("source")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
-        <div className="field"><label htmlFor="target">目標 Excel</label><div className="input-with-action"><Input ref={targetRef} id="target" value={target} onChange={e => { settingsEditedRef.current = true; setTarget(e.target.value); setSettingsReady(true) }} {...targetAdvance} placeholder="選擇 Lab Project List.xlsx" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("target")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
-        <div className="field password-field"><label htmlFor="password">來源開啟密碼</label><div className="password-input-wrap"><Input ref={passwordRef} id="password" type={showPassword ? "text" : "password"} value={password} onChange={e => { settingsEditedRef.current = true; setPassword(e.target.value); setSettingsReady(true) }} {...passwordAdvance} placeholder="輸入來源檔案密碼" disabled={busy || updateBusy} autoComplete="off" /><button type="button" className="password-visibility" aria-label={showPassword ? "隱藏密碼" : "顯示密碼"} aria-pressed={showPassword} title={showPassword ? "隱藏密碼" : "顯示密碼"} onMouseDown={e => e.preventDefault()} onClick={() => setShowPassword(value => !value)} disabled={busy || updateBusy}>{showPassword ? <EyeOff size={18} strokeWidth={1.8} /> : <Eye size={18} strokeWidth={1.8} />}</button></div><span className="field-hint">密碼保存在 Windows 憑證保管區</span></div>
+        <div className="field"><label htmlFor="source">來源 Excel</label><div className="input-with-action"><Input ref={sourceRef} id="source" value={source} onChange={e => { settingsEditedRef.current.source = true; setSource(e.target.value); setSettingsDirty(true) }} {...sourceAdvance} onBlur={() => { sourceAdvance.onBlur(); persistSettings(source, target, password) }} placeholder="選擇每半年更新的來源檔案" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("source")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
+        <div className="field"><label htmlFor="target">目標 Excel</label><div className="input-with-action"><Input ref={targetRef} id="target" value={target} onChange={e => { settingsEditedRef.current.target = true; setTarget(e.target.value); setSettingsDirty(true) }} {...targetAdvance} onBlur={() => { targetAdvance.onBlur(); persistSettings(source, target, password) }} placeholder="選擇 Lab Project List.xlsx" disabled={busy || updateBusy} /><Button variant="outline" onClick={() => choose("target")} disabled={busy || updateBusy}><FolderOpen size={16} />選擇檔案</Button></div></div>
+        <div className="field password-field"><label htmlFor="password">來源開啟密碼</label><div className="password-input-wrap"><Input ref={passwordRef} id="password" type={showPassword ? "text" : "password"} value={password} onChange={e => { settingsEditedRef.current.password = true; setPassword(e.target.value); setSettingsDirty(true) }} {...passwordAdvance} onBlur={() => { passwordAdvance.onBlur(); persistSettings(source, target, password) }} placeholder="輸入來源檔案密碼" disabled={busy || updateBusy} autoComplete="off" /><button type="button" className="password-visibility" aria-label={showPassword ? "隱藏密碼" : "顯示密碼"} aria-pressed={showPassword} title={showPassword ? "隱藏密碼" : "顯示密碼"} onMouseDown={e => e.preventDefault()} onClick={() => setShowPassword(value => !value)} disabled={busy || updateBusy}>{showPassword ? <EyeOff size={18} strokeWidth={1.8} /> : <Eye size={18} strokeWidth={1.8} />}</button></div><span className="field-hint">密碼存於 Windows 憑證保管區；不可用時改用 Windows 加密備援</span></div>
         </CardContent>
       </Card>
       <Card className="workspace-card"><CardContent className="section-content"><Heading step="01" title="輸入多個 Contract No" help="每行一筆；按 Enter 增加一列，也可直接貼上整欄。" /><Textarea ref={codesRef} value={codes} onChange={e => setCodes(e.target.value)} placeholder="例如：C1232612001" className="codes-input" data-empty={!codes.trim()} rows={1} disabled={busy || updateBusy} onKeyDown={e => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); document.getElementById("search")?.focus() } }} /><div className="section-footer"><span>按下後會查詢並寫入可新增案件；相同案件會略過。</span><Button id="search" className="primary-action" onClick={transfer} disabled={busy || updateBusy}>{busy ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />}{busy ? "處理中…" : "查詢並寫入"}<ArrowRight size={15} /></Button></div><p className="operation-notice" role="status">{notice}</p>{feedback && <div className={`operation-feedback feedback-${feedback.kind}`} role="alert">{feedback.message}</div>}</CardContent></Card>
