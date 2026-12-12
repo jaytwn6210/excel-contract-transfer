@@ -1,8 +1,9 @@
-import { Download, ShieldCheck } from "lucide-react"
+import { Download, LoaderCircle, ShieldCheck } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 export type UpdateStatus = {
   state: string
+  version?: string
   percent?: number
   message?: string
   target_version?: string
@@ -21,18 +22,19 @@ export function UpdateDialog({ status, currentVersion }: {
   currentVersion: string
 }) {
   const { state, target_version: targetVersion } = status
-  const open = ["available", "downloading", "installing", "restarting"].includes(state)
+  const open = (state === "checking" && !!status.version) || ["available", "downloading", "installing", "restarting"].includes(state)
   const percent = Math.max(0, Math.min(100, status.percent ?? 0))
 
   return <Dialog open={open} onOpenChange={() => undefined}>
     <DialogContent className="update-dialog sm:max-w-[550px]" showCloseButton={false}>
       <DialogHeader className="update-heading">
-        <div className="update-heading-top"><span className="update-label"><ShieldCheck size={15} /> 安全更新 · 案件資料批次轉填</span><span className="update-version">v{targetVersion || "—"}</span></div>
-        <div className="update-icon"><Download size={22} /></div>
-        <DialogTitle>{state === "available" ? `發現新版本 ${targetVersion}` : state === "downloading" ? "正在下載更新" : state === "installing" ? "正在安裝更新" : "正在重新啟動"}</DialogTitle>
-        <DialogDescription>目前版本 v{currentVersion} · 目標版本 v{targetVersion || "—"}</DialogDescription>
+        <div className="update-heading-top"><span className="update-label"><ShieldCheck size={15} /> 安全更新 · 案件資料批次轉填</span><span className="update-version">{state === "checking" ? "檢查中" : `v${targetVersion || "—"}`}</span></div>
+        <div className="update-icon">{state === "checking" ? <LoaderCircle className="spin" size={22} /> : <Download size={22} />}</div>
+        <DialogTitle>{state === "checking" ? "正在檢查新版本" : state === "available" ? `發現新版本 ${targetVersion}` : state === "downloading" ? "正在下載更新" : state === "installing" ? "正在安裝更新" : "正在重新啟動"}</DialogTitle>
+        <DialogDescription>目前版本 v{currentVersion}{state === "checking" ? "" : ` · 目標版本 v${targetVersion || "—"}`}</DialogDescription>
       </DialogHeader>
 
+      {state === "checking" && <p className="update-intro">正在確認是否有可用更新，請稍候。</p>}
       {state === "available" && <p className="update-intro">即將自動下載並安裝新版，完成後程式會重新啟動。</p>}
       {state === "downloading" && <>
         <p className="update-intro">正在取得更新套件，請保持網路連線。</p>

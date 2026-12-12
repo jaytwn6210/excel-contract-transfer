@@ -18,7 +18,7 @@ type Plan = { can_write: boolean; duplicates: number; items: Item[] }
 type Feedback = { kind: "success" | "error" | "info"; message: string }
 type Bridge = { choose_file(kind: string): Promise<string | null>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.12"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.13"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -86,12 +86,14 @@ export default function ContractTransferApp() {
         clearTimeout(checkTimer)
       }
     }
-    const fallback = setTimeout(() => { if (!window.pywebview?.api) setUpdateStatus({ state: "preview" }) }, 1200)
+    const fallback = setTimeout(() => { if (!window.pywebview) setUpdateStatus({ state: "preview" }) }, 1200)
     const ready = () => {
       if (started) return
+      if (typeof window.pywebview?.api?.check_updates !== "function") return
       started = true
       clearTimeout(fallback)
-      if (!window.pywebview?.api?.check_updates) { setUpdateStatus({ state: "preview" }); return }
+      clearTimeout(bridgeTimer)
+      clearInterval(bridgePoller)
       poller = setInterval(() => {
         window.pywebview?.api?.get_update_status?.().then(showStatus).catch(() => undefined)
         if (lastKey.startsWith("downloading:") && Date.now() - lastActivity > 120000) stopWaiting()
@@ -99,9 +101,17 @@ export default function ContractTransferApp() {
       checkTimer = setTimeout(stopWaiting, 15000)
       window.pywebview.api.check_updates().then(showStatus).catch(error => { if (!finished) { finished = true; clearInterval(poller); clearTimeout(checkTimer); setUpdateStatus({ state: "warning" }); setNotice(`更新檢查未完成：${errorText(error)}`) } })
     }
-    if (window.pywebview?.api) ready()
-    else window.addEventListener("pywebviewready", ready, { once: true })
-    return () => { finished = true; clearTimeout(fallback); clearTimeout(checkTimer); clearInterval(poller); window.removeEventListener("pywebviewready", ready) }
+    window.addEventListener("pywebviewready", ready)
+    const bridgePoller = setInterval(ready, 200)
+    const bridgeTimer = setTimeout(() => {
+      if (!started && window.pywebview) {
+        clearInterval(bridgePoller)
+        setUpdateStatus({ state: "warning" })
+        setNotice("桌面程式介面未完成連線；請重新開啟程式。")
+      }
+    }, 15000)
+    ready()
+    return () => { finished = true; clearTimeout(fallback); clearTimeout(checkTimer); clearTimeout(bridgeTimer); clearInterval(poller); clearInterval(bridgePoller); window.removeEventListener("pywebviewready", ready) }
   }, [])
 
   useEffect(() => {
