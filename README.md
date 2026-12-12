@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.17 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.18 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -15,6 +15,7 @@ Windows 桌面工具專案。v1.0.17 使用 Shadcn UI / React、Lucide Icons 與
 ## 介面與發佈
 
 - 桌面主畫面使用多筆輸入、單一「查詢並寫入」按鈕、逐筆結果表及五欄資料預覽。案件編號欄空白時呈黃色背景，輸入後恢復一般樣式。右上角可展開或收合來源、目標與密碼設定；三項設定齊全時，下次啟動預設收合。輸入完成不得自動儲存或送出。
+- 點擊「查詢並寫入」會顯示處理進度視窗，依實際完成的查詢、寫入、核對與開檔階段更新進度；失敗或無需寫入時顯示原因，不提供可能導致重複寫入的快速重試。視窗關閉後仍可在主畫面查看逐筆結果。
 - 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
 - 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 僅儲存來源與目標路徑，密碼使用 Windows 憑證保管區；案件資料及主題只在本次執行期間留於記憶體。
 - Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。

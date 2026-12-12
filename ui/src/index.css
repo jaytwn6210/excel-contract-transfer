@@ -277,6 +277,36 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .preview-list button small { font-size: 11px; color: var(--muted-foreground); }
 .preview-list button > span:last-child { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
 body:has(.update-dialog) [data-slot="dialog-overlay"] { background: rgba(8, 14, 27, .62); backdrop-filter: blur(5px); }
+body:has(.transfer-progress-dialog) [data-slot="dialog-overlay"] { background: rgba(8, 20, 31, .66); backdrop-filter: blur(5px); }
+.transfer-progress-dialog { display: block !important; max-width: 570px !important; padding: 30px !important; border: 1px solid #255169 !important; border-radius: 20px !important; background: radial-gradient(circle at 0% 0%, #103a49, #0c2031 43%, #091826 100%) !important; box-shadow: 0 28px 80px rgb(2 12 22 / 46%); color: #eaf8fb !important; }
+.transfer-progress-heading { gap: 0 !important; }
+.transfer-progress-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+.transfer-progress-label { display: inline-flex; align-items: center; gap: 8px; color: #a3e9e5; font-size: 12px; font-weight: 700; }
+.transfer-progress-label svg { color: #5bdbc9; }
+.transfer-progress-kind { color: #69dfd4; border: 1px solid #286477; border-radius: 999px; padding: 5px 10px; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.transfer-progress-icon { width: 58px; height: 58px; display: grid; place-items: center; margin-bottom: 18px; color: #7ce9d8; background: #113b47; border: 1px solid #337f88; border-radius: 50%; box-shadow: 0 0 0 5px rgb(56 203 184 / 10%), 0 0 28px rgb(56 203 184 / 18%); }
+.transfer-progress-dialog [data-slot="dialog-title"] { color: #f4fcff; font-size: 22px; font-weight: 690; }
+.transfer-progress-dialog [data-slot="dialog-description"] { color: #b8d3dd; font-size: 13px; line-height: 1.5; margin-top: 6px; }
+.transfer-progress-row { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 27px 0 10px; color: #b9d3dc; font-size: 12px; }
+.transfer-progress-row strong { color: #f3ffff; font-size: 32px; line-height: 1; font-weight: 720; }
+.transfer-progress-bar { display: block; width: 100%; height: 10px; overflow: hidden; border: 1px solid #2c5a69; border-radius: 999px; background: #0b2735; }
+.transfer-progress-bar::-webkit-progress-bar { background: #0b2735; border-radius: 999px; }
+.transfer-progress-bar::-webkit-progress-value { background: linear-gradient(90deg, #21a797, #65e8d7); border-radius: 999px; transition: width 180ms ease; }
+.transfer-progress-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 18px; }
+.transfer-progress-metrics > div { min-width: 0; padding: 12px; background: #122b3c; border: 1px solid #2a4858; border-radius: 11px; }
+.transfer-progress-metrics span { display: block; margin-bottom: 6px; color: #a0bdc8; font-size: 11px; }
+.transfer-progress-metrics strong { color: #f1fcff; font-size: 13px; font-weight: 670; }
+.transfer-progress-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0; margin: 24px 0 0; list-style: none; }
+.transfer-progress-steps li { display: flex; align-items: center; gap: 7px; color: #7e9da9; font-size: 11px; }
+.transfer-progress-steps li[data-state="done"], .transfer-progress-steps li[data-state="current"] { color: #b9f1e9; }
+.transfer-step-dot { display: grid; place-items: center; flex: none; width: 13px; height: 13px; border-radius: 50%; background: #3d6170; }
+.transfer-progress-steps li[data-state="done"] .transfer-step-dot { background: #39bba8; color: #07222b; }
+.transfer-progress-steps li[data-state="current"] .transfer-step-dot { background: #72e8d8; box-shadow: 0 0 0 4px rgb(94 222 204 / 13%); }
+.transfer-progress-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 35px; padding-top: 17px; margin-top: 22px; border-top: 1px solid #244455; }
+.transfer-progress-footer span { color: #a2bdc7; font-size: 11px; }
+.transfer-progress-footer button { color: #082a30; background: #52d4c0; }
+.transfer-progress-footer button:hover:not(:disabled) { background: #7ce9d8; }
+@media (max-width: 600px) { .transfer-progress-dialog { padding: 22px !important; } .transfer-progress-steps { grid-template-columns: repeat(2, 1fr); } .transfer-progress-metrics { gap: 6px; } .transfer-progress-metrics > div { padding: 9px; } }
 .update-dialog { display: block !important; max-width: 550px !important; padding: 30px !important; border: 1px solid #244b71 !important; border-radius: 18px !important; background: radial-gradient(circle at 90% 0%, #10395a 0%, #0d1d39 42%, #0a1630 100%) !important; box-shadow: 0 28px 80px rgba(3, 10, 25, .45); color: #f1f7ff !important; }
 .update-heading { gap: 0 !important; }
 .update-heading-top { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 28px; }

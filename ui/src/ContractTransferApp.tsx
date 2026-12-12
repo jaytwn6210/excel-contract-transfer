@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useTheme } from "@/components/theme-provider"
 import { useAutoAdvance } from "@/hooks/use-auto-advance"
 import { UpdateDialog, type UpdateStatus } from "@/components/update-dialog"
+import { TransferProgressDialog, type TransferProgress } from "@/components/transfer-progress-dialog"
 
 type Row = { client: string; product: string; model: string; service_item: string }
 type Item = { code: string; month: string; status: "new" | "same" | "error"; detail: string; target_row: number | null; rows: Row[] }
@@ -18,7 +19,7 @@ type Feedback = { kind: "success" | "error" | "info"; message: string }
 type ExcelPicker = { folder: string; files: { name: string; path: string }[] }
 type Bridge = { choose_excel_folder(kind: "source" | "target"): Promise<ExcelPicker | null>; load_settings(): Promise<{ source: string; target: string; password: string }>; save_settings(source: string, target: string, password: string): Promise<boolean>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.17"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.18"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -38,6 +39,7 @@ export default function ContractTransferApp() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState("請選取來源與目標 Excel，輸入密碼和案件編號。")
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [progress, setProgress] = useState<TransferProgress | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: "checking" })
   const [detail, setDetail] = useState<Item | null>(null)
   const [excelPicker, setExcelPicker] = useState<(ExcelPicker & { kind: "source" | "target" }) | null>(null)
@@ -180,24 +182,36 @@ export default function ContractTransferApp() {
   }
   async function transfer() {
     const api = window.pywebview?.api
-    if (!api) { setNotice("目前是介面預覽，請啟動桌面程式操作 Excel。"); return }
+    if (!api) {
+      const message = "目前是介面預覽，請啟動桌面程式操作 Excel。"
+      setNotice(message); setProgress({ phase: "error", completed: 0, message }); return
+    }
     setBusy(true); setFeedback(null); setPlan(null); setWrittenCodes([]); setNotice("正在查詢來源與目標 Excel，請稍候…")
-    let writeStarted = false
+    setProgress({ phase: "querying", completed: 0, message: "正在讀取來源案件與目標位置，請稍候。" })
+    let completed = 0
+    let pendingCount: number | undefined
+    let skippedCount: number | undefined
     try {
       const snapshot = { source, target, password, codes }
       const result = await api.query(snapshot.source, snapshot.target, snapshot.password, snapshot.codes)
       setPlan(result)
       const pending = result.items.filter(item => item.status === "new")
+      completed = 1
+      pendingCount = pending.length
+      skippedCount = result.items.filter(item => item.status === "same").length
       if (!result.can_write || pending.length === 0) {
         const hasError = result.items.some(item => item.status === "error")
         const message = hasError ? "案件有錯誤或目標內容不同，整批未寫入。請查看逐筆結果。" : "所選案件已存在且內容相同，無需再次寫入。"
         setNotice(message); setFeedback({ kind: hasError ? "error" : "info", message })
+        setProgress({ phase: hasError ? "error" : "skipped", completed, message, pending: pendingCount, skipped: skippedCount })
         return
       }
       setNotice("查詢完成，正在寫入目標 Excel…")
-      writeStarted = true
+      setProgress({ phase: "writing", completed, message: `找到 ${pending.length} 件待新增案件，正在寫入目標檔。`, pending: pendingCount, skipped: skippedCount })
       await api.write(snapshot.source, snapshot.target, snapshot.password, snapshot.codes)
+      completed = 2
       setNotice("寫入指令已完成，正在重新查詢目標檔核對…")
+      setProgress({ phase: "verifying", completed, message: "寫入指令已完成，正在重新查詢目標檔核對。", pending: pendingCount, skipped: skippedCount })
       try {
         const verified = await api.query(snapshot.source, snapshot.target, snapshot.password, snapshot.codes)
         setPlan(verified)
@@ -206,24 +220,28 @@ export default function ContractTransferApp() {
         const confirmed = checked.length === pending.length && checked.every(item => item.status === "same")
         if (!confirmed) {
           const message = "寫入指令已完成，但重新查詢未確認所有案件；請人工核對目標檔。"
-          setNotice(message); setFeedback({ kind: "error", message }); return
+          setNotice(message); setFeedback({ kind: "error", message }); setProgress({ phase: "error", completed, message, pending: pendingCount, skipped: skippedCount }); return
         }
+        completed = 3
         setWrittenCodes(pending.map(item => item.code))
+        setProgress({ phase: "opening", completed, message: "已核對新增資料，正在開啟目標檔。", pending: pendingCount, skipped: skippedCount })
         try {
           await api.open_target(snapshot.target)
           const message = `已寫入 ${pending.length} 件案件，核對內容相同，並已開啟目標檔。`
-          setNotice(message); setFeedback({ kind: "success", message })
+          setNotice(message); setFeedback({ kind: "success", message }); setProgress({ phase: "complete", completed: 4, message, pending: pendingCount, skipped: skippedCount })
         } catch (error) {
           const message = `已寫入 ${pending.length} 件案件並核對內容相同，但自動開啟目標檔失敗：${errorText(error)}`
-          setNotice(message); setFeedback({ kind: "info", message })
+          setNotice(message); setFeedback({ kind: "info", message }); setProgress({ phase: "partial", completed, message, pending: pendingCount, skipped: skippedCount })
         }
       } catch (error) {
         const message = `寫入指令已完成，但重新查詢失敗：${errorText(error)}。請人工核對目標檔，勿直接重複寫入。`
-        setNotice(message); setFeedback({ kind: "error", message })
+        setNotice(message); setFeedback({ kind: "error", message }); setProgress({ phase: "error", completed, message, pending: pendingCount, skipped: skippedCount })
       }
     } catch (error) {
-      const message = `Excel ${writeStarted ? "寫入" : "查詢"}失敗：${errorText(error)}`
-      setNotice(message); setFeedback({ kind: "error", message })
+      const message = completed > 0
+        ? `Excel 寫入未確認完成：${errorText(error)}。請先人工核對目標檔，勿直接重複寫入。`
+        : `Excel 查詢失敗：${errorText(error)}`
+      setNotice(message); setFeedback({ kind: "error", message }); setProgress({ phase: "error", completed, message, pending: pendingCount, skipped: skippedCount })
     } finally { setBusy(false) }
   }
 
@@ -246,6 +264,7 @@ export default function ContractTransferApp() {
       <footer className="page-footer"><span>案件資料批次轉填</span><span>來源唯讀查詢 · 寫入前再次驗證</span></footer>
     </main>
     <UpdateDialog status={updateStatus} currentVersion={VERSION} />
+    <TransferProgressDialog progress={progress} onClose={() => setProgress(null)} />
     <Dialog open={!!excelPicker} onOpenChange={open => { if (!open) { setExcelPicker(null); setExcelFilter("") } }}>
       <DialogContent className="detail-dialog">
         <DialogHeader>
