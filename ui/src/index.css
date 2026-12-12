@@ -137,6 +137,7 @@
   --border: #e3e9f0; --input: #dce5ef; --ring: #6a9af5; --popover: #fff; --popover-foreground: #172436;
   --radius: 10px; --surface-shadow: 0 2px 9px rgb(23 36 54 / 3%), 0 12px 30px rgb(23 36 54 / 4%);
   --surface-glow: var(--surface-shadow), 0 0 0 2px rgb(37 99 235 / 30%), 0 0 26px rgb(37 99 235 / 25%);
+  --codes-empty-background: #fff8d9; --codes-empty-border: #e9d787;
 }
 .dark {
   --background: #101824; --foreground: #e9eef8; --card: #192433; --card-foreground: #e9eef8;
@@ -144,6 +145,7 @@
   --muted: #253247; --muted-foreground: #9cafc6; --accent: #253d5c; --accent-foreground: #c9dcff;
   --border: #34465b; --input: #435875; --ring: #8bb6ff; --popover: #1d2a3a; --popover-foreground: #e9eef8;
   --surface-shadow: 0 4px 20px rgb(0 0 0 / 13%); --surface-glow: var(--surface-shadow), 0 0 0 2px rgb(121 167 250 / 42%), 0 0 30px rgb(79 136 234 / 34%);
+  --codes-empty-background: #3a341e; --codes-empty-border: #8f7a39;
 }
 html { font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'Noto Sans TC', sans-serif; }
 body { margin: 0; background: var(--background); color: var(--foreground); }
@@ -211,10 +213,12 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .section-heading h2 { font-size: 16px; font-weight: 680; line-height: 1.2; }
 .section-heading p { color: var(--muted-foreground); font-size: 12px; margin-top: 5px; }
 .codes-input { resize: none; overflow: hidden; min-height: 46px; line-height: 24px; font-size: 14px; font-family: 'Geist Variable', Consolas, monospace; }
+.codes-input[data-empty="true"] { background: var(--codes-empty-background) !important; border-color: var(--codes-empty-border); }
 .section-footer { display: flex; align-items: center; gap: 10px; margin-top: 17px; }
 .section-footer > span { color: var(--muted-foreground); font-size: 12px; margin-right: auto; }
 .section-footer button { height: 38px; padding: 0 14px; }
 .primary-action { min-width: 116px; }
+.operation-notice { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; margin-top: 14px; }
 .summary-line { display: flex; flex-wrap: wrap; gap: 9px; }
 .summary-line span { color: var(--muted-foreground); background: var(--muted); border-radius: 8px; padding: 9px 12px; font-size: 12px; }
 .summary-line b { color: var(--foreground); }
