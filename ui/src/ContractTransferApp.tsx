@@ -18,7 +18,7 @@ type Plan = { can_write: boolean; duplicates: number; items: Item[] }
 type Feedback = { kind: "success" | "error" | "info"; message: string }
 type Bridge = { choose_file(kind: string): Promise<string | null>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.11"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.12"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 

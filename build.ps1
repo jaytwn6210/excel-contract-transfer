@@ -37,4 +37,8 @@ if (Test-Path -LiteralPath (Join-Path $dotnet 'dotnet.exe')) {
 & $vpk pack --packId JayTwn.ExcelContractTransfer --packVersion $version --packDir (Join-Path $root 'dist\ExcelContractTransfer') --mainExe ExcelContractTransfer.exe --packTitle 'Excel Contract Transfer' --packAuthors 'JayTwn' --outputDir $releaseDir --runtime win-x64 --noPortable --msi --instLocation Either --instReadme (Join-Path $root 'installer\readme.md') --yes
 if ($LASTEXITCODE -ne 0) { throw 'Velopack installer build failed.' }
 
+& $python (Join-Path $root 'scripts\verify_release.py') $version
+if ($LASTEXITCODE -ne 0) { throw 'Release verification failed; older folders were retained.' }
+& (Join-Path $root 'scripts\prune_local_releases.ps1') -CurrentVersion $version -Apply
+
 Write-Output "Built desktop installer version $version in $releaseDir"

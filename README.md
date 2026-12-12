@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.11 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.12 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -43,6 +43,7 @@ GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不�
 - `.xlsx`／`.xlsm` 來源查詢不會啟動 Excel 來源視窗；舊版 `.xls` 來源仍使用原有的 Excel 讀取流程。目標檔寫入仍需要 Microsoft Excel。
 - 每行輸入一筆 Contract No，先按「查詢全部」。結果為「待新增」時，核對五欄資料與目標列，再按「確認批次寫入」。既有相同案件會略過；內容不同、月份缺失、來源缺案或目標唯讀時停止寫入。
 - `desktop/requirements-build.txt` 鎖定建置依賴。準備 Node 24、Python 3.14、.NET 8 SDK 與 `vpk` 1.2.161，執行 `build.ps1`；腳本會先建置 `ui/`，再產生 `Releases/` 中的安裝檔與更新套件。
+- `build.ps1` 會先驗證安裝檔與更新套件，再執行 `scripts/prune_local_releases.ps1`，本機 `Releases/` 只保留新版及上一版的版本資料夾。獨立執行清理腳本時預設僅預演；根目錄的更新清單與不明檔案不會清除。
 - 以 `scripts/verify_release.py` 核對 Setup、完整套件、更新清單與文件排除規則。推送與程式版本相同的 `v*` tag 時，GitHub Actions 會執行測試、建置、核對並上傳 Setup、完整套件與更新清單；手動觸發工作流程只會建置，不會發布。
 - `scripts/prune_releases.ps1` 預設僅預演最新兩個穩定版的保留名單；只有新版本成功公開、已驗證舊版能直接升級，且明確使用 `-Apply -OlderUpgradeVerified` 時才刪除更舊的穩定版 Release、tag 與已確認安全的本機版本資料夾。預發佈版與不明檔案不會自動刪除。
 - 公開 GitHub 儲存庫的穩定版 Release 必須同時附上 Velopack 的 `releases.win.json` 和完整更新套件，供安裝版直接讀取。v1.0.4 未內建 GitHub 更新來源，需手動安裝新版一次；v1.0.5／v1.0.6 在桌面視窗啟動時可能無回應，需手動安裝 v1.0.7。原因是 pywebview 掃描公開的視窗物件時陷入循環；v1.0.7 將視窗參照保留為私有欄位。之後發布較新的穩定版，程式啟動時即可自動更新。

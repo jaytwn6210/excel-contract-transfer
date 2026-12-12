@@ -10,7 +10,7 @@ import webview
 from ui_bridge import DesktopApi
 
 
-VERSION = "1.0.11"
+VERSION = "1.0.12"
 
 
 def ui_index() -> Path:
@@ -39,6 +39,7 @@ def main() -> None:
         js_api=api,
         width=1180,
         height=850,
+        maximized=True,
         min_size=(900, 620),
         background_color="#f6f8fb",
     )
