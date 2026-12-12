@@ -102,6 +102,9 @@ class ExcelTransferTest(unittest.TestCase):
                 sheet = book.Worksheets.Item(1)
                 self.assertEqual(sheet.Cells(7, 1).Value2, "C0012610001")
                 self.assertTrue(sheet.Range("A7:A8").MergeCells)
+                for column in range(6, 15):
+                    area = sheet.Cells(7, column).MergeArea
+                    self.assertEqual((area.Row, area.Column, area.Rows.Count, area.Columns.Count), (7, column, 2, 1))
                 self.assertEqual(sheet.Cells(8, 5).Value2, "Service B")
                 self.assertFalse(sheet.Cells(9, 1).Value2)
             finally:
@@ -109,6 +112,28 @@ class ExcelTransferTest(unittest.TestCase):
                     book.Close(False)
                 excel.Quit()
                 pythoncom.CoUninitialize()
+
+    def test_existing_f_to_n_value_blocks_merge_without_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory))
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+                book.Worksheets.Item(1).Cells(8, 6).Value = "Keep this value"
+                book.Save()
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+            before_hash = hashlib.sha256(Path(target).read_bytes()).hexdigest()
+            plan = query(source, target, "testpass", "C0012610001")
+            with self.assertRaisesRegex(TransferError, "F–N"):
+                write(source, target, "testpass", "C0012610001", plan)
+            self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), before_hash)
 
     def test_changed_target_blocks_write(self):
         with tempfile.TemporaryDirectory() as directory:

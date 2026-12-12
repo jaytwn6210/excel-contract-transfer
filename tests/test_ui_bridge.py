@@ -33,23 +33,29 @@ class BridgeTest(unittest.TestCase):
         self.assertIn("沒有回應", status["message"])
 
     @patch("ui_bridge.query")
-    def test_file_selection_only_returns_path(self, reader):
-        self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: ["D:/target.xlsx"]})()
-        self.assertEqual(self.api.choose_file("target"), "D:/target.xlsx")
+    def test_both_file_selections_only_return_paths(self, reader):
+        calls = []
+        def dialog(_self, *_args, **_kwargs):
+            calls.append((_args, _kwargs))
+            return ["D:/chosen.xlsx"]
+        self.api._window = type("Window", (), {"create_file_dialog": dialog})()
+        self.assertEqual(self.api.choose_file("source"), "D:/chosen.xlsx")
+        self.assertEqual(self.api.choose_file("target"), "D:/chosen.xlsx")
+        self.assertEqual(calls[0], calls[1])
         reader.assert_not_called()
 
-    @patch("ui_bridge.query")
-    def test_source_selection_lists_names_without_opening_workbook(self, reader):
+    @patch("ui_bridge.os.startfile")
+    def test_target_opens_only_after_successful_write(self, opener):
         with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            for name in ("source.xlsx", "other.xlsm", "~$locked.xlsx", "notes.txt"):
-                (folder / name).write_bytes(b"placeholder")
-            self.api._window = type("Window", (), {"create_file_dialog": lambda _self, *_args, **_kwargs: [directory]})()
-            with patch("builtins.open", side_effect=AssertionError("workbook opened during selection")):
-                result = self.api.choose_source_folder()
-            self.assertEqual([item["name"] for item in result["files"]], ["other.xlsm", "source.xlsx"])
-            self.assertEqual(result["files"][1]["path"], str(folder / "source.xlsx"))
-            reader.assert_not_called()
+            target = str(Path(directory) / "target.xlsx")
+            Path(target).write_bytes(b"placeholder")
+            with self.assertRaisesRegex(ValueError, "尚無完成寫入"):
+                self.api.open_target(target)
+            self.api._last_written_target = target
+            self.assertTrue(self.api.open_target(target))
+            opener.assert_called_once_with(target)
+            with self.assertRaisesRegex(ValueError, "尚無完成寫入"):
+                self.api.open_target(target)
 
     @patch("ui_bridge.query")
     @patch("ui_bridge.write")

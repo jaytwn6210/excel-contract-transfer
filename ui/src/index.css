@@ -256,15 +256,6 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .preview-list button strong { font-size: 12px; }
 .preview-list button small { font-size: 11px; color: var(--muted-foreground); }
 .preview-list button > span:last-child { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
-.source-folder-path { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
-.source-file-list { max-height: 44vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
-.source-file-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--card); color: var(--foreground); text-align: left; transition: background 180ms ease, color 180ms ease; }
-.source-file-list button:last-child { border-bottom: 0; }
-.source-file-list button:hover, .source-file-list button:focus-visible { background: var(--accent); outline: none; }
-.source-file-list button:active { background: var(--muted); }
-.source-file-list button span { flex: 1; overflow-wrap: anywhere; }
-.source-file-list button svg { flex: none; color: var(--muted-foreground); }
-.source-file-list p { margin: 0; padding: 18px; color: var(--muted-foreground); font-size: 12px; }
 body:has(.update-dialog) [data-slot="dialog-overlay"] { background: rgba(8, 14, 27, .62); backdrop-filter: blur(5px); }
 .update-dialog { display: block !important; max-width: 550px !important; padding: 30px !important; border: 1px solid #244b71 !important; border-radius: 18px !important; background: radial-gradient(circle at 90% 0%, #10395a 0%, #0d1d39 42%, #0a1630 100%) !important; box-shadow: 0 28px 80px rgba(3, 10, 25, .45); color: #f1f7ff !important; }
 .update-heading { gap: 0 !important; }

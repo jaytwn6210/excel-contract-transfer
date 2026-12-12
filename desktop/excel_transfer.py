@@ -367,6 +367,25 @@ def _template_row(sheet: object, marker_row: int, last_row: int) -> int | None:
     return None
 
 
+def _case_merge_ranges(sheet: object, start: int, count: int) -> list[object]:
+    """Check every planned merge before changing the workbook."""
+    if count < 2:
+        return []
+    ranges = []
+    for col in (1, *range(6, 15)):
+        block = sheet.Range(sheet.Cells(start, col), sheet.Cells(start + count - 1, col))
+        for row in range(start, start + count):
+            cell = sheet.Cells(row, col)
+            if cell.MergeCells:
+                area = cell.MergeArea
+                if (area.Row, area.Column, area.Rows.Count, area.Columns.Count) != (start, col, count, 1):
+                    raise TransferError(f"第 {start}–{start + count - 1} 列的 {col} 欄已有不同範圍的合併儲存格，已停止寫入。")
+            elif col >= 6 and (_string(cell.Value2) or cell.HasFormula):
+                raise TransferError(f"第 {start}–{start + count - 1} 列的 F–N 欄已有資料或公式，已停止寫入以避免覆蓋。")
+        ranges.append(block)
+    return ranges
+
+
 def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
     marker_row, last_row = _target_structure(sheet)
     template = _template_row(sheet, marker_row, last_row)
@@ -376,6 +395,7 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
         assert item.target_row is not None
         if not _blank_block(sheet, item.target_row, len(item.rows)):
             raise TransferError(f"{item.code} 的預定列已被占用，請重新查詢。")
+        merge_ranges = _case_merge_ranges(sheet, item.target_row, len(item.rows))
         for offset, source_row in enumerate(item.rows):
             row = item.target_row + offset
             if template is not None:
@@ -386,5 +406,6 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
             values = (item.code if offset == 0 else "", source_row.client, source_row.product, source_row.model, source_row.service_item)
             for col, value in enumerate(values, 1):
                 sheet.Cells(row, col).Value = value
-        if len(item.rows) > 1:
-            sheet.Range(sheet.Cells(item.target_row, 1), sheet.Cells(item.target_row + len(item.rows) - 1, 1)).Merge()
+        for block in merge_ranges:
+            if not block.MergeCells:
+                block.Merge()

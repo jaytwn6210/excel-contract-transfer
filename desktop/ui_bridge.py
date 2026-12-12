@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import os
 from pathlib import Path
 import webview
 
@@ -41,6 +42,7 @@ class DesktopApi:
         self._lock = threading.Lock()
         self._plan: Plan | None = None
         self._snapshot: tuple[str, str, str, str] | None = None
+        self._last_written_target: str | None = None
         self._update_status: dict[str, str | int | float] = {"state": "checking", "version": version}
         self._update_lock = threading.Lock()
         self._update_started = False
@@ -84,7 +86,7 @@ class DesktopApi:
             return self._update_status.copy()
 
     def choose_file(self, kind: str) -> str | None:
-        if kind != "target" or self._window is None:
+        if kind not in {"source", "target"} or self._window is None:
             raise ValueError("不支援的檔案類型")
         result = self._window.create_file_dialog(
             webview.OPEN_DIALOG,
@@ -92,21 +94,13 @@ class DesktopApi:
         )
         return str(result[0]) if result else None
 
-    def choose_source_folder(self) -> dict[str, str | list[dict[str, str]]] | None:
-        """List source filenames without opening or previewing any workbook."""
-        if self._window is None:
-            raise RuntimeError("檔案選擇視窗尚未準備好")
-        result = self._window.create_file_dialog(webview.FileDialog.FOLDER)
-        if not result:
-            return None
-        folder = Path(result[0])
-        files = sorted(
-            ({"name": item.name, "path": str(item)} for item in folder.iterdir()
-             if item.is_file() and item.suffix.lower() in {".xlsx", ".xlsm", ".xls"}
-             and not item.name.startswith("~$")),
-            key=lambda item: item["name"].casefold(),
-        )
-        return {"folder": str(folder), "files": files}
+    def open_target(self, target: str) -> bool:
+        """Show the workbook only after a successful write and UI verification."""
+        if target != self._last_written_target or not Path(target).is_file():
+            raise ValueError("尚無完成寫入的目標檔可開啟。")
+        os.startfile(target)
+        self._last_written_target = None
+        return True
 
     def query(self, source: str, target: str, password: str, codes: str) -> dict:
         if not self._lock.acquire(blocking=False):
@@ -130,6 +124,7 @@ class DesktopApi:
             result = write(*snapshot, self._plan)
             self._plan = None
             self._snapshot = None
+            self._last_written_target = target
             return serialize_plan(result)
         finally:
             self._lock.release()
