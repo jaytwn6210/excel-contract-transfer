@@ -8,6 +8,7 @@ from pathlib import Path
 import webview
 
 from excel_transfer import Plan, query, write
+from settings_service import load_settings as load_saved_settings, save_settings as save_saved_settings
 from update_service import check_and_apply
 
 
@@ -40,6 +41,7 @@ class DesktopApi:
         # recursively inspect the window and its reference back to this API.
         self._window: webview.Window | None = None
         self._lock = threading.Lock()
+        self._settings_lock = threading.Lock()
         self._plan: Plan | None = None
         self._snapshot: tuple[str, str, str, str] | None = None
         self._last_written_target: str | None = None
@@ -85,14 +87,30 @@ class DesktopApi:
             }
             return self._update_status.copy()
 
-    def choose_file(self, kind: str) -> str | None:
+    def choose_excel_folder(self, kind: str) -> dict[str, str | list[dict[str, str]]] | None:
+        """List workbook paths without opening a workbook in Excel."""
         if kind not in {"source", "target"} or self._window is None:
             raise ValueError("不支援的檔案類型")
-        result = self._window.create_file_dialog(
-            webview.OPEN_DIALOG,
-            file_types=("Excel files (*.xlsx;*.xlsm;*.xls)",),
+        result = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        if not result:
+            return None
+        folder = Path(result[0])
+        files = sorted(
+            ({"name": item.name, "path": str(item)} for item in folder.iterdir()
+             if item.is_file() and item.suffix.lower() in {".xlsx", ".xlsm", ".xls"}
+             and not item.name.startswith("~$")),
+            key=lambda item: item["name"].casefold(),
         )
-        return str(result[0]) if result else None
+        return {"folder": str(folder), "files": files}
+
+    def load_settings(self) -> dict[str, str]:
+        with self._settings_lock:
+            return load_saved_settings()
+
+    def save_settings(self, source: str, target: str, password: str) -> bool:
+        with self._settings_lock:
+            save_saved_settings(source, target, password)
+        return True
 
     def open_target(self, target: str) -> bool:
         """Show the workbook only after a successful write and UI verification."""

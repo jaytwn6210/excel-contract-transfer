@@ -247,6 +247,15 @@ input:focus-visible, textarea:focus-visible { border-color: var(--primary) !impo
 .detail-grid dl { display: grid; grid-template-columns: 120px 1fr; gap: 7px 15px; margin-top: 12px; font-size: 12px; }
 .detail-grid dt { color: var(--muted-foreground); }
 .detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+.excel-folder-path { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+.excel-file-list { max-height: 44vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
+.excel-file-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-bottom: 1px solid var(--border); border-radius: 0 !important; background: var(--card); color: var(--foreground); text-align: left; }
+.excel-file-list button:last-child { border-bottom: 0; }
+.excel-file-list button:hover, .excel-file-list button:focus-visible { background: var(--accent); outline: none; }
+.excel-file-list button:active { background: var(--muted); }
+.excel-file-list button span { flex: 1; overflow-wrap: anywhere; }
+.excel-file-list button svg { flex: none; color: var(--muted-foreground); }
+.excel-file-list p { margin: 0; padding: 18px; color: var(--muted-foreground); font-size: 12px; }
 .confirm-list { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 9px; }
 .confirm-list > div { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .confirm-list > div:last-child { border-bottom: 0; }

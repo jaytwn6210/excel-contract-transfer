@@ -33,6 +33,7 @@ jobs:
         run: |
           $env:PYTHONPATH = Join-Path $PWD 'desktop'
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_logic.py -v
+          .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_settings_service.py -v
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui_bridge.py -v
           .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_update_service.py -v
       - name: Check tag and application version

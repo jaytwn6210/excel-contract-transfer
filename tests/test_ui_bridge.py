@@ -6,6 +6,7 @@ import time
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+import webview
 
 from excel_transfer import Item, Plan, SourceRow
 from ui_bridge import DesktopApi, serialize_plan
@@ -32,17 +33,29 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(status["state"], "warning")
         self.assertIn("沒有回應", status["message"])
 
+    @patch("ui_bridge.os.startfile")
     @patch("ui_bridge.query")
-    def test_both_file_selections_only_return_paths(self, reader):
-        calls = []
-        def dialog(_self, *_args, **_kwargs):
-            calls.append((_args, _kwargs))
-            return ["D:/chosen.xlsx"]
-        self.api._window = type("Window", (), {"create_file_dialog": dialog})()
-        self.assertEqual(self.api.choose_file("source"), "D:/chosen.xlsx")
-        self.assertEqual(self.api.choose_file("target"), "D:/chosen.xlsx")
-        self.assertEqual(calls[0], calls[1])
-        reader.assert_not_called()
+    def test_both_file_selections_list_folder_without_opening_excel(self, reader, opener):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "source.xlsx").write_bytes(b"not opened")
+            Path(directory, "target.xlsm").write_bytes(b"not opened")
+            Path(directory, "~$locked.xlsx").write_bytes(b"ignored")
+            Path(directory, "notes.txt").write_bytes(b"ignored")
+            calls = []
+            def dialog(_self, *args, **kwargs):
+                calls.append((args, kwargs))
+                return [directory]
+            self.api._window = type("Window", (), {"create_file_dialog": dialog})()
+            source = self.api.choose_excel_folder("source")
+            target = self.api.choose_excel_folder("target")
+            self.assertEqual(source, target)
+            self.assertEqual(source["folder"], directory)
+            self.assertEqual([file["name"] for file in source["files"]], ["source.xlsx", "target.xlsm"])
+            self.assertEqual(calls[0], calls[1])
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0][0][0], webview.FileDialog.FOLDER)
+            reader.assert_not_called()
+            opener.assert_not_called()
 
     @patch("ui_bridge.os.startfile")
     def test_target_opens_only_after_successful_write(self, opener):

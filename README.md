@@ -1,10 +1,10 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.13 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.14 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
-1. 來源與目標都使用相同的系統檔案選擇視窗。選取時只記錄路徑，不會開啟或讀取 Excel 內容；按「查詢全部」後才唯讀讀取來源。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源檔與密碼在程式開啟期間保留於記憶體，除非使用者手動更換；關閉後清除，不將密碼寫入專案或設定檔。
+1. 來源與目標都先選資料夾，再由程式內的視窗列出 Excel 檔名供選取。選取時只記錄路徑，不會開啟或讀取 Excel 內容；按「查詢全部」後才唯讀讀取來源。加密的 `.xlsx`／`.xlsm` 來源在查詢時於記憶體解密並擷取指定欄位；密碼錯誤直接在程式中提示，不交給 Excel 彈出密碼視窗。來源與目標路徑儲存在使用者設定資料夾，來源密碼儲存在 Windows 憑證保管區；重啟程式後自動帶入，也可手動修改。密碼不寫入專案或設定檔。
 2. 使用者可逐行輸入或貼上多個 Contract No。同一批只使用一份來源檔，不跨半年度檔案。
 3. 編號格式為 `C` + 3 位客戶代號 + 2 位年份 + 2 位月份 + 3 位案件序號，例如 `C0012610001` 對應 2026 年 10 月。依年月選擇來源工作表，例如 `2026-Oct`。
 4. 找出該 Contract No 的所有來源列，擷取 `Contract No`、`Client`、`Product`、`Model`、`Service item`。來源可能一案多列，各服務項目保留原順序。
@@ -16,7 +16,7 @@ Windows 桌面工具專案。v1.0.13 使用 Shadcn UI / React、Lucide Icons 與
 
 - 桌面主畫面使用多筆輸入、逐筆結果表、五欄資料預覽及明確的寫入確認。輸入完成不得自動儲存或送出。
 - 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
-- 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。主題、路徑、密碼與案件資料只在本次執行期間留於記憶體。
+- 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 僅儲存來源與目標路徑，密碼使用 Windows 憑證保管區；案件資料及主題只在本次執行期間留於記憶體。
 - Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。
 - 安裝版啟動時在背景自動檢查公開 GitHub 的穩定版 Release。發現新版本時顯示更新視窗，自動下載、顯示 Velopack 回報的百分比、套件容量、依進度計算的速度與剩餘時間，完成後安裝並重新啟動；沒有「稍後」按鈕。檢查超過 15 秒或下載進度停滯超過 120 秒時取消後續安裝、解除主畫面等待，仍可使用目前版本。測試或內部部署可用 `EXCEL_CONTRACT_UPDATE_SOURCE` 指定本機／共用資料夾取代 GitHub 來源；程式不包含 GitHub 權杖。
 - v1.0.13 修正桌面橋接方法尚未就緒時誤判為「介面預覽」的啟動時序，並在真正開始檢查時顯示檢查視窗。若已安裝的 v1.0.11 顯示「介面預覽：未檢查更新」，需手動安裝新版一次，之後才會恢復啟動時自動更新。
@@ -39,7 +39,7 @@ GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不�
 
 ## 桌面版使用與建置
 
-- Windows 電腦需安裝 Microsoft Excel，並能存取來源及目標所在的公司共用資料夾。選取來源與目標 Excel 後輸入來源密碼；來源路徑與密碼僅在本次程式執行期間保留。
+- Windows 電腦需安裝 Microsoft Excel，並能存取來源及目標所在的公司共用資料夾。首次選取來源與目標 Excel 並輸入來源密碼後，下一次啟動會自動還原這三項設定，仍可手動修改。
 - 一般使用請執行 `JayTwn.ExcelContractTransfer-win-Setup.exe`，它會安裝在目前使用者的資料夾；MSI 主要供需集中部署的環境使用，可選擇安裝到 `Program Files`。若舊版 MSI 仍在系統中，先由 Windows「已安裝的應用程式」解除安裝，再執行新版 Setup，避免保留兩份不同位置的捷徑。
 - `.xlsx`／`.xlsm` 來源查詢不會啟動 Excel 來源視窗；舊版 `.xls` 來源仍使用原有的 Excel 讀取流程。目標檔寫入仍需要 Microsoft Excel。
 - 每行輸入一筆 Contract No，先按「查詢全部」。結果為「待新增」時，核對五欄資料與目標列，再按「確認批次寫入」。既有相同案件會略過；內容不同、月份缺失、來源缺案或目標唯讀時停止寫入。
