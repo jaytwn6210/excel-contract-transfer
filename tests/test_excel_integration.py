@@ -31,6 +31,8 @@ def make_workbooks(folder: Path) -> tuple[str, str]:
                 sheet.Cells(row, column).Value = value
         for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 2):
             sheet.Cells(4, column).Value = value
+        for column, value in enumerate(("C0032610003", "Client C", "Product C", "Model C", "Service D"), 2):
+            sheet.Cells(5, column).Value = value
         source.SaveAs(source_path, FileFormat=51, Password="testpass")
         source.Close(False)
 
@@ -134,6 +136,59 @@ class ExcelTransferTest(unittest.TestCase):
             with self.assertRaisesRegex(TransferError, "F–N"):
                 write(source, target, "testpass", "C0012610001", plan)
             self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), before_hash)
+
+    def test_new_f_to_n_borders_match_a_for_merged_and_single_row_cases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory))
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+                sheet = book.Worksheets.Item(1)
+                for edge in (7, 8, 9, 10):
+                    border = sheet.Cells(6, 1).Borders(edge)
+                    border.LineStyle = 1
+                    border.Weight = 2
+                    border.Color = 0x336699
+                for row in (7, 8, 9):
+                    for col in range(6, 15):
+                        sheet.Cells(row, col).Interior.Color = 0x00FFFF
+                book.Save()
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+
+            codes = "C0012610001\nC0032610003"
+            plan = query(source, target, "testpass", codes)
+            self.assertEqual([(item.target_row, len(item.rows)) for item in plan.items], [(7, 2), (9, 1)])
+            write(source, target, "testpass", codes, plan)
+
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=True, IgnoreReadOnlyRecommended=True)
+                sheet = book.Worksheets.Item(1)
+                for start, count in ((7, 2), (9, 1)):
+                    first = sheet.Range(sheet.Cells(start, 1), sheet.Cells(start + count - 1, 1))
+                    for col in range(6, 15):
+                        block = sheet.Range(sheet.Cells(start, col), sheet.Cells(start + count - 1, col))
+                        self.assertEqual(block.MergeCells, count > 1)
+                        for edge in (7, 8, 9, 10):
+                            self.assertEqual(block.Borders(edge).LineStyle, first.Borders(edge).LineStyle)
+                            self.assertEqual(block.Borders(edge).Weight, first.Borders(edge).Weight)
+                            self.assertEqual(block.Borders(edge).Color, first.Borders(edge).Color)
+                        self.assertEqual(sheet.Cells(start, col).Interior.Color, 0x00FFFF)
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
 
     def test_changed_target_blocks_write(self):
         with tempfile.TemporaryDirectory() as directory:

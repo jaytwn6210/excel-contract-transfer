@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.14 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.15 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -10,11 +10,11 @@ Windows 桌面工具專案。v1.0.14 使用 Shadcn UI / React、Lucide Icons 與
 4. 找出該 Contract No 的所有來源列，擷取 `Contract No`、`Client`、`Product`、`Model`、`Service item`。來源可能一案多列，各服務項目保留原順序。
 5. 目標是 `Lab Project List.xlsx` 的第一個工作表 `Testing Project List`。來源 `Contract No` 對應目標 A 欄 `Project No.`；其餘四欄對應同名欄位 B–E。新增資料放在「以下為新進案件，尚未啟動的案子」標記下方第一個完整空白列。多列案件沿用目標既有版面，Project No. 僅顯示於該案件的第一列。
 6. 查詢後逐筆顯示來源月份、筆數、目標狀態與預計動作。完全相同的既有案件略過，不重複新增。若編號格式錯誤、月份分頁或案件不存在，停止整批寫入。
-7. 使用者預覽後才按「確認批次寫入」。開啟目標檔時略過「建議唯讀」提示；若 Excel 仍回報唯讀，會以 `ChangeFileAccess` 切換為可寫並再次確認，無法取得可寫狀態時停止。批次驗證全部成功後才儲存；失敗時保留原有效資料。多列案件的 A 與 F–N 欄依相同列數合併，遇到 F–N 已有資料或衝突合併時停止以免覆蓋。寫入成功後重新唯讀查詢目標檔，確認新增案件已存在且內容相同，再自動開啟目標檔供核對；原本已存在的相同案件明確顯示「無需再次寫入」。
+7. 使用者預覽後才按「確認批次寫入」。開啟目標檔時略過「建議唯讀」提示；若 Excel 仍回報唯讀，會以 `ChangeFileAccess` 切換為可寫並再次確認，無法取得可寫狀態時停止。批次驗證全部成功後才儲存；失敗時保留原有效資料。多列案件的 A 與 F–N 欄依相同列數合併，新增列 F–N 的外框線型、粗細與顏色比照 A 欄，其他格式保留；遇到 F–N 已有資料或衝突合併時停止以免覆蓋。寫入成功後重新唯讀查詢目標檔，確認新增案件已存在且內容相同，再自動開啟目標檔供核對；原本已存在的相同案件明確顯示「無需再次寫入」。
 
 ## 介面與發佈
 
-- 桌面主畫面使用多筆輸入、逐筆結果表、五欄資料預覽及明確的寫入確認。輸入完成不得自動儲存或送出。
+- 桌面主畫面使用多筆輸入、逐筆結果表、五欄資料預覽及明確的寫入確認。右上角可展開或收合來源、目標與密碼設定；三項設定齊全時，下次啟動預設收合。輸入完成不得自動儲存或送出。
 - 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
 - 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 僅儲存來源與目標路徑，密碼使用 Windows 憑證保管區；案件資料及主題只在本次執行期間留於記憶體。
 - Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。

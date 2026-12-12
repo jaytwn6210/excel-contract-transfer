@@ -14,6 +14,8 @@ MARKER = "以下為新進案件，尚未啟動的案子"
 XL_UP = -4162
 XL_PASTE_FORMATS = -4122
 XL_READ_WRITE = 2
+XL_LINESTYLE_NONE = -4142
+XL_OUTER_BORDERS = (7, 8, 9, 10)  # Left, top, bottom, right.
 
 
 class TransferError(Exception):
@@ -386,6 +388,23 @@ def _case_merge_ranges(sheet: object, start: int, count: int) -> list[object]:
     return ranges
 
 
+def _match_case_borders(sheet: object, start: int, count: int) -> None:
+    """Give each new F–N case block the same outer border as its A block."""
+    first = sheet.Range(sheet.Cells(start, 1), sheet.Cells(start + count - 1, 1))
+    for col in range(6, 15):
+        destination = sheet.Range(sheet.Cells(start, col), sheet.Cells(start + count - 1, col))
+        for edge in XL_OUTER_BORDERS:
+            source_border = first.Borders(edge)
+            target_border = destination.Borders(edge)
+            style = source_border.LineStyle
+            if style is None:
+                continue
+            target_border.LineStyle = style
+            if style != XL_LINESTYLE_NONE:
+                target_border.Weight = source_border.Weight
+                target_border.Color = source_border.Color
+
+
 def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
     marker_row, last_row = _target_structure(sheet)
     template = _template_row(sheet, marker_row, last_row)
@@ -409,3 +428,4 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
         for block in merge_ranges:
             if not block.MergeCells:
                 block.Merge()
+        _match_case_borders(sheet, item.target_row, len(item.rows))
