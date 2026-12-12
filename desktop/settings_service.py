@@ -56,7 +56,7 @@ def _read_fallback_password() -> str | None:
             return None
         flags = _MACHINE_PROTECTION if data[4:5] == b"M" else 0
         return win32crypt.CryptUnprotectData(data[5:], None, None, None, flags)[1].decode("utf-8")
-    except (OSError, UnicodeError, pywintypes.error):
+    except (OSError, UnicodeError, pywintypes.error, ImportError):
         return None
 
 
@@ -77,9 +77,7 @@ def _read_password() -> str:
         return fallback
     try:
         blob = win32cred.CredRead(CREDENTIAL_TARGET, win32cred.CRED_TYPE_GENERIC)["CredentialBlob"]
-    except pywintypes.error as exc:
-        if exc.winerror == 1168:  # Credential not found.
-            return ""
+    except (pywintypes.error, ImportError):
         return ""  # Credential service failure must not hide saved workbook paths.
     return blob.decode("utf-16-le") if isinstance(blob, bytes) else str(blob)
 

@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.19 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.20 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -36,7 +36,7 @@ Windows 桌面工具專案。v1.0.19 使用 Shadcn UI / React、Lucide Icons 與
 - `C0022612002`：示範為 7 列且目標已有一致資料，應略過。
 - `C0012610001`：示範為 1 列且目標尚未存在，預計填入示意第 17 列。這只是模擬，沒有修改共用目標檔。
 
-來源與目標實際路徑由使用者在正式程式中設定；專案不保存來源密碼或完整 Excel 檔案。
+來源與目標實際路徑由使用者在正式程式中設定；原始碼與發佈套件不包含來源密碼或完整 Excel 檔案。安裝後的來源密碼保存在 Windows 憑證保管區；無法使用時改用 Windows 加密備援。
 
 GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不包含公司 Excel、真實案件資料或密碼。
 
@@ -46,6 +46,7 @@ GitHub 儲存庫包含桌面程式原始碼、介面原型與開發規範；不�
 - 一般使用請執行 `JayTwn.ExcelContractTransfer-win-Setup.exe`，它會安裝在目前使用者的資料夾；MSI 主要供需集中部署的環境使用，可選擇安裝到 `Program Files`。若舊版 MSI 仍在系統中，先由 Windows「已安裝的應用程式」解除安裝，再執行新版 Setup，避免保留兩份不同位置的捷徑。
 - `.xlsx`／`.xlsm` 來源查詢不會啟動 Excel 來源視窗；舊版 `.xls` 來源仍使用原有的 Excel 讀取流程。目標檔寫入仍需要 Microsoft Excel。
 - 每行輸入一筆 Contract No，按「查詢並寫入」後會直接處理可新增案件，結果顯示於下方表格。既有相同案件會略過；內容不同、月份缺失、來源缺案或目標唯讀時停止寫入。
+- 介面預設為深色模式，仍可切換淺色；處理進度視窗在結束後會自動關閉，結果會留在主畫面。
 - `desktop/requirements-build.txt` 鎖定建置依賴。準備 Node 24、Python 3.14、.NET 8 SDK 與 `vpk` 1.2.161，執行 `build.ps1`；腳本會先建置 `ui/`，再產生 `Releases/` 中的安裝檔與更新套件。
 - `build.ps1` 會先驗證安裝檔與更新套件，再執行 `scripts/prune_local_releases.ps1`，本機 `Releases/` 只保留新版及上一版的版本資料夾。獨立執行清理腳本時預設僅預演；根目錄的更新清單與不明檔案不會清除。
 - 以 `scripts/verify_release.py` 核對 Setup、完整套件、更新清單與文件排除規則。推送與程式版本相同的 `v*` tag 時，GitHub Actions 會執行測試、建置、核對並上傳 Setup、完整套件與更新清單；手動觸發工作流程只會建置，不會發布。

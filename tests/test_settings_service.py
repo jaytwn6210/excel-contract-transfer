@@ -55,6 +55,13 @@ class SettingsServiceTest(unittest.TestCase):
             with patch("settings_service.win32cred.CredRead", side_effect=unavailable):
                 self.assertEqual(load_settings(), {"source": "source", "target": "target", "password": ""})
 
+    def test_paths_load_when_packaged_credential_dependency_is_missing(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"APPDATA": directory}):
+            with patch("settings_service.win32cred.CredWrite"):
+                save_settings("source", "target", "password")
+            with patch("settings_service.win32cred.CredRead", side_effect=ModuleNotFoundError("win32timezone")):
+                self.assertEqual(load_settings(), {"source": "source", "target": "target", "password": ""})
+
     def test_paths_only_edit_does_not_clear_existing_password(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"APPDATA": directory}):
             unavailable = pywintypes.error(1312, "CredWrite", "No logon session")

@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { Check, FileSpreadsheet, LoaderCircle, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -14,6 +15,12 @@ const steps = ["查詢案件", "寫入目標", "核對資料", "開啟目標檔"
 const terminal = new Set<TransferProgress["phase"]>(["complete", "skipped", "error", "partial"])
 
 export function TransferProgressDialog({ progress, onClose }: { progress: TransferProgress | null; onClose: () => void }) {
+  const phase = progress?.phase
+  useEffect(() => {
+    if (!phase || !terminal.has(phase)) return
+    const timer = window.setTimeout(onClose, 2500)
+    return () => window.clearTimeout(timer)
+  }, [phase, onClose])
   if (!progress) return null
   const finished = terminal.has(progress.phase)
   const percent = Math.round(progress.completed / steps.length * 100)

@@ -4,9 +4,7 @@ type Theme = "light" | "dark"
 const ThemeContext = React.createContext<{ theme: Theme; setTheme: (value: Theme) => void } | null>(null)
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = React.useState<Theme>(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-  )
+  const [theme, setTheme] = React.useState<Theme>("dark")
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme])

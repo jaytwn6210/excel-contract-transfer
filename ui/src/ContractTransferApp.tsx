@@ -19,7 +19,7 @@ type Feedback = { kind: "success" | "error" | "info"; message: string }
 type ExcelPicker = { folder: string; files: { name: string; path: string }[] }
 type Bridge = { choose_excel_folder(kind: "source" | "target"): Promise<ExcelPicker | null>; load_settings(): Promise<{ source: string; target: string; password: string }>; save_settings(source: string, target: string, password: string, updatePassword: boolean): Promise<boolean>; open_target(target: string): Promise<boolean>; query(source: string, target: string, password: string, codes: string): Promise<Plan>; write(source: string, target: string, password: string, codes: string): Promise<Plan>; check_updates(): Promise<UpdateStatus>; get_update_status(): Promise<UpdateStatus>; cancel_update(): Promise<UpdateStatus> }
 declare global { interface Window { pywebview?: { api: Bridge } } }
-const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.19"
+const VERSION = import.meta.env.VITE_APP_VERSION || "1.0.20"
 const errorText = (value: unknown) => value instanceof Error ? value.message : String(value)
 const validExcelPath = (value: string) => /\.(xlsx|xlsm|xls)$/i.test(value.trim())
 
@@ -40,6 +40,7 @@ export default function ContractTransferApp() {
   const [notice, setNotice] = useState("請選取來源與目標 Excel，輸入密碼和案件編號。")
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [progress, setProgress] = useState<TransferProgress | null>(null)
+  const closeProgress = useCallback(() => setProgress(null), [])
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: "checking" })
   const [detail, setDetail] = useState<Item | null>(null)
   const [excelPicker, setExcelPicker] = useState<(ExcelPicker & { kind: "source" | "target" }) | null>(null)
@@ -272,7 +273,7 @@ export default function ContractTransferApp() {
       <footer className="page-footer"><span>案件資料批次轉填</span><span>來源唯讀查詢 · 寫入前再次驗證</span></footer>
     </main>
     <UpdateDialog status={updateStatus} currentVersion={VERSION} />
-    <TransferProgressDialog progress={progress} onClose={() => setProgress(null)} />
+    <TransferProgressDialog progress={progress} onClose={closeProgress} />
     <Dialog open={!!excelPicker} onOpenChange={open => { if (!open) { setExcelPicker(null); setExcelFilter("") } }}>
       <DialogContent className="detail-dialog">
         <DialogHeader>

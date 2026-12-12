@@ -6,13 +6,38 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 import zipfile
+
+import pefile
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ID = "JayTwn.ExcelContractTransfer"
 FORBIDDEN_SUFFIXES = {".xlsx", ".xlsm", ".xls", ".csv", ".pdf"}
+
+
+def _icon_images(icon: bytes) -> set[str]:
+    count = struct.unpack_from("<H", icon, 4)[0]
+    images = set()
+    for index in range(count):
+        size, offset = struct.unpack_from("<II", icon, 6 + index * 16 + 8)
+        images.add(hashlib.sha256(icon[offset:offset + size]).hexdigest())
+    return images
+
+
+def _executable_icon_images(executable: bytes) -> set[str]:
+    pe = pefile.PE(data=executable)
+    images = set()
+    for kind in pe.DIRECTORY_ENTRY_RESOURCE.entries:
+        if kind.id != 3:  # RT_ICON
+            continue
+        for name in kind.directory.entries:
+            for language in name.directory.entries:
+                data = language.data.struct
+                images.add(hashlib.sha256(pe.get_data(data.OffsetToData, data.Size)).hexdigest())
+    return images
 
 
 def verify(version: str) -> None:
@@ -46,10 +71,17 @@ def verify(version: str) -> None:
             name for name in archive.namelist()
             if Path(name).suffix.lower() in FORBIDDEN_SUFFIXES
         ]
+        expected_icon = (ROOT / "installer" / "Excel_Data_Extractor_Color.ico").read_bytes()
+        if archive.read("setup.ico") != expected_icon:
+            raise ValueError("Setup icon differs from the requested app icon")
+        icon_images = _icon_images(expected_icon)
+        for name in ("lib/app/ExcelContractTransfer.exe", "lib/app/Excel Contract Transfer_ExecutionStub.exe"):
+            if not icon_images.issubset(_executable_icon_images(archive.read(name))):
+                raise ValueError(f"Executable icon differs from the requested app icon: {name}")
     if forbidden:
         raise ValueError(f"User document types found in package: {forbidden}")
 
-    print(f"Verified v{version}: Setup, feed, full package and document exclusion")
+    print(f"Verified v{version}: Setup, feed, desktop shortcut executable icon and document exclusion")
 
 
 if __name__ == "__main__":

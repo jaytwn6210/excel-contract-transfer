@@ -26,7 +26,7 @@ $version = (& $python -c "import sys; sys.path.insert(0, r'$root\desktop'); from
 if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'Could not read app version.' }
 $releaseDir = Join-Path $root "Releases\v$version"
 
-& $python -m PyInstaller --noconfirm --clean --onedir --windowed --name ExcelContractTransfer --icon $icon --paths (Join-Path $root 'desktop') --distpath (Join-Path $root 'dist') --workpath (Join-Path $root 'build') --specpath (Join-Path $root 'build') --add-data "$(Join-Path $ui 'dist');ui/dist" --collect-all webview --hidden-import pythoncom --hidden-import pywintypes (Join-Path $root 'desktop\modern_app.py')
+& $python -m PyInstaller --noconfirm --clean --onedir --windowed --name ExcelContractTransfer --icon $icon --paths (Join-Path $root 'desktop') --distpath (Join-Path $root 'dist') --workpath (Join-Path $root 'build') --specpath (Join-Path $root 'build') --add-data "$(Join-Path $ui 'dist');ui/dist" --collect-all webview --hidden-import pythoncom --hidden-import pywintypes --hidden-import win32timezone (Join-Path $root 'desktop\modern_app.py')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller build failed.' }
 
 if (Test-Path -LiteralPath (Join-Path $dotnet 'dotnet.exe')) {
