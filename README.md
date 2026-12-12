@@ -1,6 +1,6 @@
 # Excel 案件批次轉填
 
-Windows 桌面工具專案。v1.0.16 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
+Windows 桌面工具專案。v1.0.17 使用 Shadcn UI / React、Lucide Icons 與 pywebview 顯示介面；Excel 查詢與批次轉填由 `desktop/excel_transfer.py` 處理。`prototype/contract_transfer_preview.html` 是舊版獨立示範，不會讀寫 Excel。
 
 ## 已確認流程
 
@@ -18,6 +18,7 @@ Windows 桌面工具專案。v1.0.16 使用 Shadcn UI / React、Lucide Icons 與
 - 共用設計變數在 `ui/src/index.css`，共用元件在 `ui/src/components/ui/`。輸入框與按鈕為 9 px 圓角，卡片為 15 px 圓角；互動狀態使用 180 ms 過渡、主題色邊框與柔和外光暈，支援明暗主題。
 - 單行欄位的 1000 ms 延遲跳欄由 `ui/src/hooks/use-auto-advance.ts` 統一管理；多列案件輸入保留 Enter 換行。`desktop/settings_service.py` 僅儲存來源與目標路徑，密碼使用 Windows 憑證保管區；案件資料及主題只在本次執行期間留於記憶體。
 - Windows 安裝檔使用 PyInstaller `--onedir` 與 Velopack 1.2.161 製作。版本在 `desktop/modern_app.py` 定義，UI 建置時同步注入版本。右上角顯示目前版本，沒有手動查看更新按鈕。
+- EXE 與安裝套件使用 `installer/Excel_Data_Extractor_Color.ico`；Velopack 建立的桌面及開始功能表捷徑沿用此圖示。
 - 安裝版啟動時在背景自動檢查公開 GitHub 的穩定版 Release。發現新版本時顯示更新視窗，自動下載、顯示 Velopack 回報的百分比、套件容量、依進度計算的速度與剩餘時間，完成後安裝並重新啟動；沒有「稍後」按鈕。檢查超過 15 秒或下載進度停滯超過 120 秒時取消後續安裝、解除主畫面等待，仍可使用目前版本。測試或內部部署可用 `EXCEL_CONTRACT_UPDATE_SOURCE` 指定本機／共用資料夾取代 GitHub 來源；程式不包含 GitHub 權杖。
 - v1.0.13 修正桌面橋接方法尚未就緒時誤判為「介面預覽」的啟動時序，並在真正開始檢查時顯示檢查視窗。若已安裝的 v1.0.11 顯示「介面預覽：未檢查更新」，需手動安裝新版一次，之後才會恢復啟動時自動更新。
 

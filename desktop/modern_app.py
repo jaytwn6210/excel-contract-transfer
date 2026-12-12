@@ -10,7 +10,7 @@ import webview
 from ui_bridge import DesktopApi
 
 
-VERSION = "1.0.16"
+VERSION = "1.0.17"
 
 
 def ui_index() -> Path:
