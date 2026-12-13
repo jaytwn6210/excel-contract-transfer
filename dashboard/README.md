@@ -1,0 +1,11 @@
+# 深色儀表板與手機拍照辨識
+
+`dashboard_app.py` 是獨立桌面入口；Excel 查詢／寫入直接沿用 `desktop/ui_bridge.py` 和 `desktop/excel_transfer.py`。設定與憑證使用 Dashboard 專屬名稱。原版程式不載入此目錄。
+
+`mobile_capture.py` 在按下「手機掃碼辨識」時，於目前區域網路 IPv4 位址啟動暫時 HTTP 服務，建立隨機 256 位元等級的 URL Token，10 分鐘後失效。重新產生 QR Code 會立即撤銷舊 Token；取消、關閉視窗或離開桌面程式會停止服務。每次最多接收 10 張、單張 12 MB、合計 60 MB。照片和預覽只保存在記憶體，沒有暫存照片檔。
+
+手機頁面提供拍照與相簿多選，使用瀏覽器檔案輸入而非攝影機權限 API。接受 JPG、JPEG、PNG、HEIC。照片透過同一區域網路傳送到電腦，於 `contract_ocr.py` 以隨安裝包提供的 RapidOCR／ONNX 模型離線辨識。會先校正方向、透視、輕微傾斜與明暗，定位「合約號碼／合約編號」標籤及右側 ROI，失敗時使用全圖辨識。所有候選值及手動修正都要經桌面端「確認帶入」才會加入原有多行輸入框；此步驟不會執行 Excel 查詢或寫入。
+
+本機區域網路 HTTP 不會對照片加密；請在可信任的 Wi-Fi 使用。Windows 防火牆或網路隔離可能阻擋手機連線，介面會提示檢查。尚須以實際 iOS、Android 裝置及真實工作委託單照片進行現場驗收。
+
+建置前在專案 `.venv` 執行 `pip install -r dashboard/requirements-ocr.txt`，再執行 `build-dashboard.ps1`。安裝包檔名為 `ExcelContractTransfer-QR Code-win-Setup.exe`，只在專案的 `Releases/dashboard/` 下產出。

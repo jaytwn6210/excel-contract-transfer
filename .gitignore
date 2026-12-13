@@ -16,3 +16,5 @@ Releases/
 local-archive/
 ui/node_modules/
 ui/dist/
+dashboard-ui/node_modules/
+dashboard-ui/dist/
