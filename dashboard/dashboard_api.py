@@ -1,4 +1,4 @@
-"""Dashboard bridge with separate settings and no original-app update feed."""
+"""Dashboard bridge with separate settings and update channel."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from ui_bridge import DesktopApi
 from dashboard_settings import load_settings as load_dashboard_settings
 from dashboard_settings import save_settings as save_dashboard_settings
 from mobile_capture import CaptureService
+from update_service import check_and_apply
 
 
 class DashboardApi(DesktopApi):
@@ -22,12 +23,14 @@ class DashboardApi(DesktopApi):
             save_dashboard_settings(source, target, password, update_password)
         return True
 
-    def check_updates(self) -> dict[str, str]:
-        # The original release feed contains a different package identity.
-        # Keep this local edition independent until it has its own feed.
+    def _run_update(self) -> None:
+        result = check_and_apply(
+            self.version, self._set_update_status, self._update_cancelled.is_set,
+            channel="dashboard-win",
+        )
         with self._update_lock:
-            self._update_status = {"state": "development", "version": self.version}
-            return self._update_status.copy()
+            if not self._update_cancelled.is_set():
+                self._update_status = result.copy()
 
     def start_capture(self) -> dict:
         return self._capture.start()

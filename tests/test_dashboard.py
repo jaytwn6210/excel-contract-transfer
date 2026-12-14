@@ -13,12 +13,14 @@ from ui_bridge import DesktopApi
 
 
 class DashboardTest(unittest.TestCase):
-    def test_bridge_reuses_excel_operations_and_does_not_use_original_release_feed(self):
+    def test_bridge_reuses_excel_operations_and_uses_dashboard_channel(self):
         api = DashboardApi("1.0.0")
         self.assertIsInstance(api, DesktopApi)
-        with patch("ui_bridge.check_and_apply") as updater:
-            self.assertEqual(api.check_updates(), {"state": "development", "version": "1.0.0"})
-            updater.assert_not_called()
+        self.assertIs(DashboardApi.check_updates, DesktopApi.check_updates)
+        with patch("dashboard_api.check_and_apply", return_value={"state": "current", "version": "1.0.0"}) as updater:
+            api._run_update()
+            self.assertEqual(api.get_update_status(), {"state": "current", "version": "1.0.0"})
+            self.assertEqual(updater.call_args.kwargs["channel"], "dashboard-win")
 
     def test_settings_are_separate_and_whitelisted(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"APPDATA": directory}):

@@ -6,7 +6,7 @@ $python = Join-Path $root '.venv\Scripts\python.exe'
 $vpk = Join-Path $root '.tools\vpk\vpk.exe'
 $dotnet = Join-Path $root '.tools\dotnet'
 $ui = Join-Path $root 'dashboard-ui'
-$icon = Join-Path $root 'installer\Excel_Data_Extractor_Color.ico'
+$icon = Join-Path $root 'installer\ExcelContractTransferDashboard_QR.ico'
 $app = Join-Path $root 'dashboard\dashboard_app.py'
 
 if (-not (Test-Path -LiteralPath $python)) { throw 'Missing project .venv.' }
@@ -48,13 +48,19 @@ if (Test-Path -LiteralPath (Join-Path $dotnet 'dotnet.exe')) {
     $installedDotnet = Get-Command dotnet -ErrorAction Stop
     $env:DOTNET_ROOT = Split-Path -Parent $installedDotnet.Source
 }
-& $vpk pack --packId JayTwn.ExcelContractTransferDashboard --packVersion $version --packDir (Join-Path $distDir 'ExcelContractTransferDashboard') --mainExe ExcelContractTransferDashboard.exe --icon $icon --packTitle 'Excel Contract Transfer Dashboard' --packAuthors 'JayTwn' --outputDir $releaseDir --runtime win-x64 --noPortable --msi --instLocation Either --instReadme (Join-Path $root 'installer\dashboard-readme.md') --yes
+& $vpk pack --packId JayTwn.ExcelContractTransferDashboard --packVersion $version --packDir (Join-Path $distDir 'ExcelContractTransferDashboard') --mainExe ExcelContractTransferDashboard.exe --icon $icon --packTitle 'Excel Contract Transfer Dashboard' --packAuthors 'JayTwn' --outputDir $releaseDir --channel dashboard-win --runtime win-x64 --noPortable --msi --instLocation Either --instReadme (Join-Path $root 'installer\dashboard-readme.md') --yes
 if ($LASTEXITCODE -ne 0) { throw 'Dashboard installer build failed.' }
 
-$generatedSetup = Join-Path $releaseDir 'JayTwn.ExcelContractTransferDashboard-win-Setup.exe'
-$namedSetup = Join-Path $releaseDir 'ExcelContractTransfer-QR Code-win-Setup.exe'
-if (-not (Test-Path -LiteralPath $generatedSetup)) { throw 'Dashboard Setup.exe missing.' }
-Move-Item -LiteralPath $generatedSetup -Destination $namedSetup -Force
+$msiFiles = @(Get-ChildItem -LiteralPath $releaseDir -Filter '*.msi' -File)
+$setupFiles = @(Get-ChildItem -LiteralPath $releaseDir -Filter '*Setup.exe' -File)
+if ($msiFiles.Count -ne 1 -or $setupFiles.Count -ne 1) { throw 'Expected one dashboard MSI and one generated Setup.exe.' }
+$releaseFullPath = [IO.Path]::GetFullPath($releaseDir).TrimEnd('\')
+foreach ($file in @($msiFiles[0], $setupFiles[0])) {
+    if ([IO.Path]::GetFullPath($file.DirectoryName).TrimEnd('\') -ne $releaseFullPath) { throw 'Installer path escaped release directory.' }
+}
+$namedMsi = Join-Path $releaseDir 'ExcelContractTransfer-QR code-win.msi'
+Move-Item -LiteralPath $msiFiles[0].FullName -Destination $namedMsi -Force
+Remove-Item -LiteralPath $setupFiles[0].FullName
 
 & $python (Join-Path $root 'scripts\verify_dashboard_release.py') $version
 if ($LASTEXITCODE -ne 0) { throw 'Dashboard release verification failed.' }

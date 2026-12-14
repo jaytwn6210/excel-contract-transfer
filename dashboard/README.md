@@ -10,4 +10,6 @@
 
 本機區域網路 HTTP 不會對照片加密；請在可信任的 Wi-Fi 使用。Windows 防火牆或網路隔離可能阻擋手機連線，介面會提示檢查。尚須以實際 iOS、Android 裝置及真實工作委託單照片進行現場驗收。
 
-建置前在專案 `.venv` 執行 `pip install -r dashboard/requirements-ocr.txt`，再執行 `build-dashboard.ps1`。安裝包檔名為 `ExcelContractTransfer-QR Code-win-Setup.exe`，只在專案的 `Releases/dashboard/` 下產出。
+儀表板版使用獨立的 `dashboard-win` Velopack 更新頻道，在啟動時從 GitHub Release 檢查、下載並套用新版；原版維持 `win` 頻道。v1.1.5 及更早的儀表板版本尚未啟用自動更新，須手動安裝一次 v1.1.6。未來發佈時，必須一併上傳 `releases.dashboard-win.json` 和完整 `.nupkg` 更新套件。
+
+建置前在專案 `.venv` 執行 `pip install -r dashboard/requirements-ocr.txt`，再執行 `build-dashboard.ps1`。唯一的使用者安裝檔為 `ExcelContractTransfer-QR code-win.msi`，只在專案的 `Releases/dashboard/` 下產出；圖示取自 `installer/ExcelContractTransferDashboard_QR.ico`。

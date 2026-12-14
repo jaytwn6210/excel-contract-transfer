@@ -103,6 +103,17 @@ class UpdateServiceTest(unittest.TestCase):
         manager_type.assert_called_once_with("D:\\feed")
         source_type.assert_not_called()
 
+    @patch("update_service.sys.frozen", True, create=True)
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("velopack.UpdateOptions")
+    @patch("velopack.UpdateManager")
+    def test_dashboard_channel_is_explicit_and_separate(self, manager_type, options_type):
+        manager_type.return_value.get_current_version.return_value = "1.1.6"
+        manager_type.return_value.check_for_updates.return_value = None
+        self.assertEqual(check_and_apply("1.1.6", channel="dashboard-win")["state"], "current")
+        options_type.assert_called_once_with(False, 10, "dashboard-win")
+        self.assertIs(manager_type.call_args.args[1], options_type.return_value)
+
 
 if __name__ == "__main__":
     unittest.main()

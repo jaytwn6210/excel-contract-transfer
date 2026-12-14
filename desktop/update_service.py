@@ -17,6 +17,8 @@ def check_and_apply(
     version: str,
     on_status: Callable[[str, int | None, UpdateDetail], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
+    *,
+    channel: str | None = None,
 ) -> dict[str, str]:
     def report(state: str, percent: int | None = None, **detail: str | int | float) -> None:
         if on_status:
@@ -33,7 +35,10 @@ def check_and_apply(
                 raise FileNotFoundError("無法連線至更新資料夾")
         else:
             source = velopack.GithubSource(GITHUB_REPO_URL, prerelease=False)
-        manager = velopack.UpdateManager(source)
+        if channel:
+            manager = velopack.UpdateManager(source, velopack.UpdateOptions(False, 10, channel))
+        else:
+            manager = velopack.UpdateManager(source)
         if manager.get_current_version() is None:
             return {"state": "development", "version": version}
         report("checking")

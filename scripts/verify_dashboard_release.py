@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import zipfile
+from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,12 +21,13 @@ def verify(version: str) -> None:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Version must be major.minor.patch")
     release_dir = ROOT / "Releases" / "dashboard" / f"v{version}"
-    setup = release_dir / "ExcelContractTransfer-QR Code-win-Setup.exe"
-    msi = release_dir / f"{PACKAGE_ID}-win.msi"
-    if not all(path.is_file() and path.stat().st_size for path in (setup, msi)):
-        raise ValueError("Dashboard Setup.exe or MSI missing")
+    msi = release_dir / "ExcelContractTransfer-QR code-win.msi"
+    if not msi.is_file() or not msi.stat().st_size:
+        raise ValueError("Dashboard MSI missing")
+    if list(release_dir.glob("*Setup.exe")):
+        raise ValueError("Dashboard Setup.exe should not be retained")
 
-    feed = json.loads((release_dir / "releases.win.json").read_text(encoding="utf-8"))
+    feed = json.loads((release_dir / "releases.dashboard-win.json").read_text(encoding="utf-8"))
     assets = feed.get("Assets", [])
     if len(assets) != 1 or assets[0].get("Type") != "Full":
         raise ValueError("Dashboard feed must have one full package")
@@ -42,6 +44,10 @@ def verify(version: str) -> None:
 
     with zipfile.ZipFile(package) as archive:
         names = archive.namelist()
+        version_xml = ElementTree.fromstring(archive.read("lib/app/sq.version"))
+        ns = {"v": "http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd"}
+        if version_xml.findtext("v:metadata/v:channel", namespaces=ns) != "dashboard-win":
+            raise ValueError("Dashboard package update channel mismatch")
         if any(Path(name).suffix.lower() in FORBIDDEN_SUFFIXES for name in names):
             raise ValueError("Workbook or source document found in dashboard package")
         if f"lib/app/{EXE}" not in names:
@@ -55,7 +61,7 @@ def verify(version: str) -> None:
         if any(name == "lib/app/ExcelContractTransfer.exe" for name in names):
             raise ValueError("Original EXE included in dashboard package")
 
-    print(f"Verified independent dashboard v{version}: Setup, MSI, feed, UI and workbook exclusion")
+    print(f"Verified independent dashboard v{version}: MSI, update feed, UI and workbook exclusion")
 
 
 if __name__ == "__main__":
