@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+import posixpath
 import re
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 
 CODE_RE = re.compile(r"^C\d{3}\d{2}(?:0[1-9]|1[0-2])\d{3}$")
@@ -16,6 +19,7 @@ XL_PASTE_FORMATS = -4122
 XL_READ_WRITE = 2
 XL_LINESTYLE_NONE = -4142
 XL_OUTER_BORDERS = (7, 8, 9, 10)  # Left, top, bottom, right.
+MULTI_SERVICE_ROW_HEIGHT = 20.3
 
 
 class TransferError(Exception):
@@ -28,6 +32,7 @@ class SourceRow:
     product: str
     model: str
     service_item: str
+    notes: tuple[str, str, str, str, str] = ("", "", "", "", "")
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,9 @@ def _string(value: object) -> str:
 
 
 def _row_matches(left: SourceRow, right: SourceRow) -> bool:
-    return left == right
+    return (left.client, left.product, left.model, left.service_item) == (
+        right.client, right.product, right.model, right.service_item
+    )
 
 
 def _source_header(sheet: object) -> dict[str, int]:
@@ -114,8 +121,71 @@ def _source_records(workbook: object, valid_codes: list[str]) -> dict[str, tuple
             right = max(columns[field] for field in FIELDS[1:])
             data = sheet.Range(sheet.Cells(row, left), sheet.Cells(row, right)).Value2[0]
             values = tuple(_string(data[columns[field] - left]) for field in FIELDS[1:])
-            records[code].append(SourceRow(*values))
+            notes = tuple(_legacy_note_text(sheet.Cells(row, columns[field])) for field in FIELDS)
+            records[code].append(SourceRow(*values, notes=notes))
     return {code: tuple(rows) for code, rows in records.items()}
+
+
+def _legacy_note_text(cell: object) -> str:
+    comment = cell.Comment
+    if comment is None:
+        return ""
+    text = str(comment.Text())
+    return text if text.strip() else ""
+
+
+def _zip_target(base: str, target: str) -> str:
+    part = target.lstrip("/") if target.startswith("/") else posixpath.normpath(
+        posixpath.join(posixpath.dirname(base), target)
+    )
+    if part.startswith("../") or part == ".." or part.startswith("/"):
+        raise TransferError("來源 Excel 的註解關聯路徑無效。")
+    return part
+
+
+def _xlsx_notes(stream: object, wanted: dict[str, set[str]]) -> dict[str, dict[str, str]]:
+    """Read only comment XML for selected cells; do not load raw worksheets again."""
+    main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    doc_rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg_rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+    found: dict[str, dict[str, str]] = {name: {} for name in wanted}
+    with ZipFile(stream) as archive:
+        parts = set(archive.namelist())
+        workbook = ElementTree.fromstring(archive.read("xl/workbook.xml"))
+        relationships = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+        targets = {rel.get("Id"): rel.get("Target", "") for rel in relationships.findall(f"{{{pkg_rel_ns}}}Relationship")}
+        for sheet in workbook.findall(f".//{{{main_ns}}}sheet"):
+            name = sheet.get("name", "")
+            if name not in wanted:
+                continue
+            target = targets.get(sheet.get(f"{{{doc_rel_ns}}}id"))
+            if not target:
+                continue
+            sheet_part = _zip_target("xl/workbook.xml", target)
+            rel_part = posixpath.join(posixpath.dirname(sheet_part), "_rels", posixpath.basename(sheet_part) + ".rels")
+            if rel_part not in parts:
+                continue
+            sheet_rels = ElementTree.fromstring(archive.read(rel_part))
+            for rel in sheet_rels.findall(f"{{{pkg_rel_ns}}}Relationship"):
+                kind = rel.get("Type", "").lower()
+                if not (kind.endswith("/comments") or "threadedcomment" in kind):
+                    continue
+                note_part = _zip_target(sheet_part, rel.get("Target", ""))
+                if note_part not in parts:
+                    continue
+                note_xml = ElementTree.fromstring(archive.read(note_part))
+                for note in note_xml.iter():
+                    if note.tag.rsplit("}", 1)[-1] not in {"comment", "threadedComment"}:
+                        continue
+                    ref = note.get("ref", "").replace("$", "").upper()
+                    if ref not in wanted[name]:
+                        continue
+                    text_nodes = [node for node in note if node.tag.rsplit("}", 1)[-1] == "text"]
+                    value = "".join("".join(node.itertext()) for node in text_nodes)
+                    if value.strip():
+                        old = found[name].get(ref, "")
+                        found[name][ref] = f"{old}\n\n{value}" if old else value
+    return found
 
 
 def _target_structure(sheet: object) -> tuple[int, int]:
@@ -225,11 +295,13 @@ def _source_records_from_xlsx(path: str, password: str, valid_codes: list[str]) 
     from io import BytesIO
     import msoffcrypto
     from openpyxl import load_workbook
+    from openpyxl.utils import get_column_letter
 
     wanted_by_month: dict[str, set[str]] = {}
     for code in valid_codes:
         wanted_by_month.setdefault(month_for(code), set()).add(code)
     records: dict[str, list[SourceRow]] = {code: [] for code in valid_codes}
+    note_targets: dict[str, dict[str, tuple[str, int, int]]] = {}
     decrypted = BytesIO()
     workbook = None
     try:
@@ -254,7 +326,8 @@ def _source_records_from_xlsx(path: str, password: str, valid_codes: list[str]) 
                 columns = {_string(value): index for index, value in enumerate(headers[:30])}
                 if not all(field in columns for field in FIELDS):
                     raise TransferError(f"來源分頁 {month} 缺少必要欄位。")
-                for values in row_iter:
+                note_targets[month] = {}
+                for source_row, values in enumerate(row_iter, 2):
                     code = _string(values[columns["Contract No"]] if columns["Contract No"] < len(values) else None).upper()
                     if code not in wanted:
                         continue
@@ -262,7 +335,23 @@ def _source_records_from_xlsx(path: str, password: str, valid_codes: list[str]) 
                         _string(values[columns[field]] if columns[field] < len(values) else None)
                         for field in FIELDS[1:]
                     ]
+                    record_index = len(records[code])
                     records[code].append(SourceRow(*fields))
+                    for field_index, field in enumerate(FIELDS):
+                        ref = f"{get_column_letter(columns[field] + 1)}{source_row}"
+                        note_targets[month][ref] = (code, record_index, field_index)
+            workbook.close()
+            workbook = None
+            note_stream = decrypted if decrypted.getbuffer().nbytes else source_file
+            note_stream.seek(0)
+            notes = _xlsx_notes(note_stream, {month: set(refs) for month, refs in note_targets.items()})
+            for month, by_ref in notes.items():
+                for ref, note in by_ref.items():
+                    code, record_index, field_index = note_targets[month][ref]
+                    record = records[code][record_index]
+                    updated = list(record.notes)
+                    updated[field_index] = note
+                    records[code][record_index] = replace(record, notes=tuple(updated))
         return {code: tuple(rows) for code, rows in records.items()}
     except TransferError:
         raise
@@ -420,6 +509,24 @@ def _match_case_borders(sheet: object, start: int, count: int) -> None:
                 target_border.Color = source_border.Color
 
 
+def _planned_notes(item: Item) -> list[tuple[int, int, str]]:
+    assert item.target_row is not None
+    planned: list[tuple[int, int, str]] = []
+    for col in range(1, 5):
+        entries = [(offset, row.notes[col - 1]) for offset, row in enumerate(item.rows) if row.notes[col - 1]]
+        if entries:
+            text = entries[0][1] if len(entries) == 1 and entries[0][0] == 0 else "\n\n".join(
+                f"來源第 {offset + 1} 筆：\n{note}" for offset, note in entries
+            )
+            planned.append((item.target_row, col, text))
+    for offset, row in enumerate(item.rows):
+        if row.notes[4]:
+            planned.append((item.target_row + offset, 5, row.notes[4]))
+    if any(len(text) > 32767 for _, _, text in planned):
+        raise TransferError(f"{item.code} 的註解過長，已停止寫入以避免截斷。")
+    return planned
+
+
 def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
     marker_row, last_row = _target_structure(sheet)
     template = _template_row(sheet, marker_row, last_row)
@@ -430,6 +537,12 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
         if not _blank_block(sheet, item.target_row, len(item.rows)):
             raise TransferError(f"{item.code} 的預定列已被占用，請重新查詢。")
         merge_ranges = _case_merge_ranges(sheet, item.target_row, len(item.rows))
+        note_plan = _planned_notes(item)
+        for row in range(item.target_row, item.target_row + len(item.rows)):
+            for col in range(1, 6):
+                if sheet.Cells(row, col).Comment is not None:
+                    raise TransferError(f"{item.code} 的目標儲存格已有註解，已停止寫入以避免覆蓋。")
+        has_multiple_services = sum(bool(_string(entry.service_item)) for entry in item.rows) > 1
         for offset, source_row in enumerate(item.rows):
             row = item.target_row + offset
             if template is not None:
@@ -437,6 +550,8 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
                 sheet.Range(sheet.Cells(row, 1), sheet.Cells(row, 5)).PasteSpecial(Paste=XL_PASTE_FORMATS)
                 sheet.Rows(row).RowHeight = sheet.Rows(template).RowHeight
                 excel.CutCopyMode = False
+            if has_multiple_services:
+                sheet.Rows(row).RowHeight = MULTI_SERVICE_ROW_HEIGHT
             values = (item.code if offset == 0 else "", source_row.client, source_row.product, source_row.model, source_row.service_item)
             for col, value in enumerate(values, 1):
                 if offset and col <= 4:
@@ -445,4 +560,6 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
         for block in merge_ranges:
             if not block.MergeCells:
                 block.Merge()
+        for row, col, note in note_plan:
+            sheet.Cells(row, col).AddComment(note)
         _match_case_borders(sheet, item.target_row, len(item.rows))

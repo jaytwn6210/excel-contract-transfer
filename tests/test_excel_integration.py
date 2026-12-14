@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import tempfile
+from io import BytesIO
 from pathlib import Path
 import unittest
 import hashlib
 from unittest.mock import MagicMock
+from zipfile import ZipFile
 
 import pythoncom
 import win32com.client
 
-from excel_transfer import TransferError, _open_target, query, write
+from excel_transfer import TransferError, _open_target, _xlsx_notes, query, write
 
 
-def make_workbooks(folder: Path, *, different_client: bool = False) -> tuple[str, str]:
+def make_workbooks(folder: Path, *, different_client: bool = False, second_service_blank: bool = False,
+                   with_notes: bool = False) -> tuple[str, str]:
     source_path = str(folder / "synthetic-source.xlsx")
     target_path = str(folder / "synthetic-target.xlsx")
     pythoncom.CoInitialize()
@@ -30,11 +33,21 @@ def make_workbooks(folder: Path, *, different_client: bool = False) -> tuple[str
             for column, value in enumerate(("C0012610001", "Client A", "Product A", "Model A", service), 2):
                 if different_client and row == 3 and column == 3:
                     value = "Different client"
+                if second_service_blank and row == 3 and column == 6:
+                    value = ""
                 sheet.Cells(row, column).Value = value
         for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 2):
             sheet.Cells(4, column).Value = value
         for column, value in enumerate(("C0032610003", "Client C", "Product C", "Model C", "Service D"), 2):
             sheet.Cells(5, column).Value = value
+        if with_notes:
+            for row, col, note in (
+                (2, 2, "Contract note"), (2, 3, "Client note first"),
+                (3, 3, "Client note second"), (2, 4, "Product note"),
+                (2, 5, "Model note"), (2, 6, "Service A note"),
+                (3, 6, "Service B note"),
+            ):
+                sheet.Cells(row, col).AddComment(note)
         source.SaveAs(source_path, FileFormat=51, Password="testpass")
         source.Close(False)
 
@@ -55,6 +68,16 @@ def make_workbooks(folder: Path, *, different_client: bool = False) -> tuple[str
 
 
 class ExcelTransferTest(unittest.TestCase):
+    def test_threaded_comment_text_is_read_without_loading_worksheet(self):
+        stream = BytesIO()
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="2026-Oct" r:id="rId1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+            archive.writestr("xl/worksheets/_rels/sheet1.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment1.xml"/></Relationships>')
+            archive.writestr("xl/threadedComments/threadedComment1.xml", '<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="B2"><text>First note</text></threadedComment><threadedComment ref="B2"><text>Reply note</text></threadedComment><threadedComment ref="B3"><text>Unrequested</text></threadedComment></ThreadedComments>')
+        stream.seek(0)
+        self.assertEqual(_xlsx_notes(stream, {"2026-Oct": {"B2"}}), {"2026-Oct": {"B2": "First note\n\nReply note"}})
+
     def test_read_only_recommendation_switches_to_writable(self):
         book = MagicMock()
         book.ReadOnly = True
@@ -128,6 +151,93 @@ class ExcelTransferTest(unittest.TestCase):
             self.assertIn("無法合併 B–D 欄", plan.items[0].detail)
             self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), target_hash)
 
+    def test_source_notes_follow_fields_and_merged_case_cells(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory), with_notes=True)
+            source_hash = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+            plan = query(source, target, "testpass", "C0012610001")
+            self.assertIn("Contract note", plan.items[0].rows[0].notes[0])
+            write(source, target, "testpass", "C0012610001", plan)
+            self.assertEqual(hashlib.sha256(Path(source).read_bytes()).hexdigest(), source_hash)
+            self.assertEqual(query(source, target, "testpass", "C0012610001").items[0].status, "same")
+
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=True, IgnoreReadOnlyRecommended=True)
+                sheet = book.Worksheets.Item(1)
+                for address, expected in (
+                    ("A7", "Contract note"), ("B7", "Client note first"),
+                    ("B7", "Client note second"), ("C7", "Product note"),
+                    ("D7", "Model note"), ("E7", "Service A note"),
+                    ("E8", "Service B note"),
+                ):
+                    self.assertIn(expected, sheet.Range(address).Comment.Text())
+                self.assertFalse(sheet.Range("B8").Comment)
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+
+    def test_existing_target_note_blocks_write_without_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory), with_notes=True)
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+                book.Worksheets.Item(1).Cells(7, 5).AddComment("Existing target note")
+                book.Save()
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+            target_hash = hashlib.sha256(Path(target).read_bytes()).hexdigest()
+            plan = query(source, target, "testpass", "C0012610001")
+            with self.assertRaisesRegex(TransferError, "已有註解"):
+                write(source, target, "testpass", "C0012610001", plan)
+            self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), target_hash)
+
+    def test_multiple_rows_with_one_e_value_keep_template_height(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory), second_service_blank=True)
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.DisplayAlerts = False
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+                book.Worksheets.Item(1).Rows(6).RowHeight = 28
+                book.Save()
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+
+            plan = query(source, target, "testpass", "C0012610001")
+            self.assertEqual(len(plan.items[0].rows), 2)
+            write(source, target, "testpass", "C0012610001", plan)
+            self.assertEqual(query(source, target, "testpass", "C0012610001").items[0].status, "same")
+
+            pythoncom.CoInitialize()
+            excel = win32com.client.DispatchEx("Excel.Application")
+            book = None
+            try:
+                book = excel.Workbooks.Open(target, ReadOnly=True, IgnoreReadOnlyRecommended=True)
+                self.assertEqual(book.Worksheets.Item(1).Rows(7).RowHeight, 28)
+                self.assertEqual(book.Worksheets.Item(1).Rows(8).RowHeight, 28)
+            finally:
+                if book:
+                    book.Close(False)
+                excel.Quit()
+                pythoncom.CoUninitialize()
+
     def test_existing_f_to_n_value_blocks_merge_without_saving(self):
         with tempfile.TemporaryDirectory() as directory:
             source, target = make_workbooks(Path(directory))
@@ -160,6 +270,7 @@ class ExcelTransferTest(unittest.TestCase):
             try:
                 book = excel.Workbooks.Open(target, ReadOnly=False, IgnoreReadOnlyRecommended=True)
                 sheet = book.Worksheets.Item(1)
+                sheet.Rows(6).RowHeight = 28
                 for edge in (7, 8, 9, 10):
                     border = sheet.Cells(6, 1).Borders(edge)
                     border.LineStyle = 1
@@ -189,6 +300,12 @@ class ExcelTransferTest(unittest.TestCase):
                 sheet = book.Worksheets.Item(1)
                 for start, count in ((7, 2), (9, 1)):
                     first = sheet.Range(sheet.Cells(start, 1), sheet.Cells(start + count - 1, 1))
+                    for row in range(start, start + count):
+                        if count > 1:
+                            # Excel rounds a requested 20.3 pt to 20.25 pt.
+                            self.assertAlmostEqual(sheet.Rows(row).RowHeight, 20.25, delta=0.1)
+                        else:
+                            self.assertEqual(sheet.Rows(row).RowHeight, 28)
                     for col in range(6, 15):
                         block = sheet.Range(sheet.Cells(start, col), sheet.Cells(start + count - 1, col))
                         self.assertEqual(block.MergeCells, count > 1)
