@@ -10,7 +10,7 @@ import webview
 from dashboard_api import DashboardApi
 
 
-VERSION = "1.1.4"
+VERSION = "1.1.5"
 
 
 def ui_index() -> Path:

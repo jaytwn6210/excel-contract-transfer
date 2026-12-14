@@ -139,7 +139,7 @@ def _grid_row(grid: tuple, row: int) -> tuple[str, ...]:
     return tuple(_string(value) for value in grid[row - 2])
 
 
-def _target_records(grid: tuple, codes: set[str], last_row: int) -> dict[str, list[tuple[int, tuple[SourceRow, ...]]]]:
+def _target_records(grid: tuple, sheet: object, codes: set[str], last_row: int) -> dict[str, list[tuple[int, tuple[SourceRow, ...]]]]:
     found: dict[str, list[tuple[int, tuple[SourceRow, ...]]]] = {code: [] for code in codes}
     row = 2
     while row <= last_row:
@@ -148,11 +148,22 @@ def _target_records(grid: tuple, codes: set[str], last_row: int) -> dict[str, li
             row += 1
             continue
         start = row
+        first_cell = sheet.Cells(start, 1)
+        merged_last = start + first_cell.MergeArea.Rows.Count - 1 if first_cell.MergeCells else start
         rows: list[SourceRow] = []
         while row <= last_row:
-            values = _grid_row(grid, row)
-            if row > start and (values[0] or not any(values)):
+            values = list(_grid_row(grid, row))
+            if row > start and (values[0] or (not any(values) and row > merged_last)):
                 break
+            if row > start:
+                for col in (2, 3, 4):
+                    if values[col - 1]:
+                        continue
+                    cell = sheet.Cells(row, col)
+                    if cell.MergeCells:
+                        area = cell.MergeArea
+                        if area.Row == start and area.Column == col and area.Columns.Count == 1:
+                            values[col - 1] = _grid_row(grid, start)[col - 1]
             rows.append(SourceRow(*values[1:]))
             row += 1
         found[code].append((start, tuple(rows)))
@@ -184,7 +195,7 @@ def _build_plan(records: dict[str, tuple[SourceRow, ...]], target: object, codes
     sheet = target.Worksheets.Item(1)
     marker_row, last_row = _target_structure(sheet)
     grid = sheet.Range(sheet.Cells(2, 1), sheet.Cells(last_row, 5)).Value2
-    existing = _target_records(grid, set(codes), last_row)
+    existing = _target_records(grid, sheet, set(codes), last_row)
     items: list[Item] = []
     for code in codes:
         rows = records[code]
@@ -201,7 +212,11 @@ def _build_plan(records: dict[str, tuple[SourceRow, ...]], target: object, codes
             else:
                 items.append(Item(code, month, rows, detail="目標已有此編號但內容不同，請人工檢查", target_row=start))
         else:
-            items.append(Item(code, month, rows, "new"))
+            case_fields = {(entry.client, entry.product, entry.model) for entry in rows}
+            if len(case_fields) > 1:
+                items.append(Item(code, month, rows, detail="同一案件的 Client、Product、Model 不一致，無法合併 B–D 欄，請人工檢查"))
+            else:
+                items.append(Item(code, month, rows, "new"))
     return Plan(tuple(_assign_target_rows(grid, items, marker_row, last_row)), duplicates)
 
 
@@ -374,7 +389,7 @@ def _case_merge_ranges(sheet: object, start: int, count: int) -> list[object]:
     if count < 2:
         return []
     ranges = []
-    for col in (1, *range(6, 15)):
+    for col in (1, 2, 3, 4, *range(6, 15)):
         block = sheet.Range(sheet.Cells(start, col), sheet.Cells(start + count - 1, col))
         for row in range(start, start + count):
             cell = sheet.Cells(row, col)
@@ -424,6 +439,8 @@ def _apply_plan(excel: object, sheet: object, plan: Plan) -> None:
                 excel.CutCopyMode = False
             values = (item.code if offset == 0 else "", source_row.client, source_row.product, source_row.model, source_row.service_item)
             for col, value in enumerate(values, 1):
+                if offset and col <= 4:
+                    continue
                 sheet.Cells(row, col).Value = value
         for block in merge_ranges:
             if not block.MergeCells:

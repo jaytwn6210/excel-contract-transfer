@@ -14,7 +14,7 @@ import win32com.client
 from excel_transfer import TransferError, _open_target, query, write
 
 
-def make_workbooks(folder: Path) -> tuple[str, str]:
+def make_workbooks(folder: Path, *, different_client: bool = False) -> tuple[str, str]:
     source_path = str(folder / "synthetic-source.xlsx")
     target_path = str(folder / "synthetic-target.xlsx")
     pythoncom.CoInitialize()
@@ -28,6 +28,8 @@ def make_workbooks(folder: Path) -> tuple[str, str]:
             sheet.Cells(1, column).Value = heading
         for row, service in ((2, "Service A"), (3, "Service B")):
             for column, value in enumerate(("C0012610001", "Client A", "Product A", "Model A", service), 2):
+                if different_client and row == 3 and column == 3:
+                    value = "Different client"
                 sheet.Cells(row, column).Value = value
         for column, value in enumerate(("C0022610002", "Client B", "Product B", "Model B", "Service C"), 2):
             sheet.Cells(4, column).Value = value
@@ -104,9 +106,11 @@ class ExcelTransferTest(unittest.TestCase):
                 sheet = book.Worksheets.Item(1)
                 self.assertEqual(sheet.Cells(7, 1).Value2, "C0012610001")
                 self.assertTrue(sheet.Range("A7:A8").MergeCells)
-                for column in range(6, 15):
+                for column in (*range(2, 5), *range(6, 15)):
                     area = sheet.Cells(7, column).MergeArea
                     self.assertEqual((area.Row, area.Column, area.Rows.Count, area.Columns.Count), (7, column, 2, 1))
+                self.assertEqual([sheet.Cells(7, column).Value2 for column in (2, 3, 4)],
+                                 ["Client A", "Product A", "Model A"])
                 self.assertEqual(sheet.Cells(8, 5).Value2, "Service B")
                 self.assertFalse(sheet.Cells(9, 1).Value2)
             finally:
@@ -114,6 +118,15 @@ class ExcelTransferTest(unittest.TestCase):
                     book.Close(False)
                 excel.Quit()
                 pythoncom.CoUninitialize()
+
+    def test_different_case_fields_block_merge_without_target_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = make_workbooks(Path(directory), different_client=True)
+            target_hash = hashlib.sha256(Path(target).read_bytes()).hexdigest()
+            plan = query(source, target, "testpass", "C0012610001")
+            self.assertFalse(plan.can_write)
+            self.assertIn("無法合併 B–D 欄", plan.items[0].detail)
+            self.assertEqual(hashlib.sha256(Path(target).read_bytes()).hexdigest(), target_hash)
 
     def test_existing_f_to_n_value_blocks_merge_without_saving(self):
         with tempfile.TemporaryDirectory() as directory:
