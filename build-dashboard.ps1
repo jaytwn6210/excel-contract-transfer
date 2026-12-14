@@ -64,4 +64,6 @@ Remove-Item -LiteralPath $setupFiles[0].FullName
 
 & $python (Join-Path $root 'scripts\verify_dashboard_release.py') $version
 if ($LASTEXITCODE -ne 0) { throw 'Dashboard release verification failed.' }
+& (Join-Path $root 'scripts\prune_dashboard_releases.ps1') -CurrentVersion $version -Apply
+if ($LASTEXITCODE -ne 0) { throw 'Dashboard release cleanup failed.' }
 Write-Output "Built local dashboard installer version $version in $releaseDir"
